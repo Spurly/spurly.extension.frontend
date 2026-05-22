@@ -1,0 +1,30 @@
+{
+  "name": "linkedin-search-capture",
+  "version": "0.1.0",
+  "description": "Chrome extension to capture profile data from LinkedIn search results",
+  "scripts": {
+    "build": "webpack && cp manifest.json dist/ && cp src/sidepanel/sidepanel.html dist/ && cp -r public dist/",
+    "watch": "webpack --watch",
+    "dev": "webpack --mode development --watch"
+  },
+  "dependencies": {
+    "prop-types": "^15.8.1",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.22.0",
+    "@babel/preset-react": "^7.22.0",
+    "autoprefixer": "^10.5.0",
+    "babel-loader": "^9.1.2",
+    "css-loader": "^6.8.1",
+    "dotenv-webpack": "^9.0.0",
+    "mini-css-extract-plugin": "^2.10.2",
+    "postcss": "^8.5.14",
+    "postcss-loader": "^8.2.1",
+    "style-loader": "^3.3.3",
+    "tailwindcss": "^3.4.19",
+    "webpack": "^5.88.0",
+    "webpack-cli": "^5.1.4"
+  }
+}

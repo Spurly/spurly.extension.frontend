@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Spurly",
+  "version": "0.1.0",
+  "description": "Capture lead profiles from LinkedIn Sales Navigator automatically",
+  "permissions": ["activeTab", "scripting", "storage", "tabs", "sidePanel"],
+  "host_permissions": [
+    "https://www.linkedin.com/*",
+    "http://localhost:3000/*",
+    "https://api.yourdomain.com/*"
+  ],
+  "action": {
+    "default_title": "Spurly"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.linkedin.com/sales/*",
+        "https://www.linkedin.com/search/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_end"
+    }
+  ]
+}
