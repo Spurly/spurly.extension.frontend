@@ -7,7 +7,7 @@
   "host_permissions": [
     "https://www.linkedin.com/*",
     "http://localhost:3000/*",
-    "https://api.yourdomain.com/*"
+    "https://api.getspurly.com/*"
   ],
   "action": {
     "default_title": "Spurly"
