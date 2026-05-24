@@ -66,9 +66,7 @@ export const ChevLeft = (p) => <svg viewBox="0 0 24 24" fill="none" stroke="curr
 export const ChevRight = (p) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="M9 5l7 7-7 7"/></svg>;
 export const Bolt = (p) => <svg viewBox="0 0 24 24" fill="currentColor" {...p}><path d="M13 2L4 14h7l-2 8 11-13h-7z"/></svg>;
 export const Logo = (p) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p}>
-    <path d="M4 7l8 4 8-4"/><path d="M4 12l8 4 8-4"/><path d="M4 17l8 4 8-4"/>
-  </svg>
+  <img src="public/images/icon-48.png" alt="Spurly" {...p} style={{width: '100%', height: '100%', ...p.style}} />
 );
 export const User = (p) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" {...p}>

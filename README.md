@@ -185,6 +185,12 @@ public/images/
 
 For now, you can use any simple icons or generate them with an online tool.
 
+## Privacy Policy
+
+Spurly does not collect, sell, or share any personal data beyond what is necessary for core functionality. All data is stored locally on your device and synced securely to our backend (api.getspurly.com) for session management and profile organization only. We do not use your data for advertising, analytics unrelated to the extension's purpose, or any other secondary purposes.
+
+**For the complete privacy policy, visit:** [Privacy Policy](https://github.com/sarthakvaats/linkedin-capture-extension#privacy-policy)
+
 ## License
 
 For personal use only. Do not distribute or sell this extension.
