@@ -58,8 +58,7 @@ export function AuthProvider({ children }) {
 
   // Listen for auth errors from API (401/403)
   useEffect(() => {
-    const handleAuthError = async (event) => {
-      console.warn("[Auth] Auth error detected:", event.detail);
+    const handleAuthError = async () => {
       await handleLogout();
     };
 

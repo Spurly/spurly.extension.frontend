@@ -3,7 +3,7 @@
   "name": "Spurly",
   "version": "0.1.0",
   "description": "Capture lead profiles from LinkedIn Sales Navigator automatically",
-  "permissions": ["activeTab", "scripting", "storage", "tabs", "sidePanel"],
+  "permissions": ["activeTab", "storage", "tabs", "sidePanel"],
   "host_permissions": [
     "https://www.linkedin.com/*",
     "https://api.getspurly.com/*"

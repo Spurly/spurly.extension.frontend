@@ -81,7 +81,7 @@ export default function Header({
             <div className="credit-balance">
               <I.Zap />
               <span className="credit-value">
-                {creditsLoading ? '...' : balance !== null ? balance.toFixed(0) : '0'}
+                {creditsLoading ? '...' : balance !== null ? balance.toFixed(1) : '0'}
               </span>
             </div>
 

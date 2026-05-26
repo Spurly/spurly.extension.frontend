@@ -6,6 +6,7 @@
 
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { getCreditBalance } from '../features/credits/gateways/credits-api.js';
+import { useAuth } from './AuthContext.jsx';
 
 const CreditsContext = createContext(null);
 const CACHE_DURATION = 30000; // Cache balance for 30 seconds
@@ -14,6 +15,7 @@ const CACHE_DURATION = 30000; // Cache balance for 30 seconds
  * CreditsProvider - Wrap your app with this to provide credits context
  */
 export function CreditsProvider({ children }) {
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [balance, setBalance] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -43,6 +45,7 @@ export function CreditsProvider({ children }) {
         return { success: false, message: result.message };
       }
     } catch (err) {
+      console.error('[Credits] fetch error:', err);
       const errorMsg = err?.message || 'Failed to fetch credits';
       setError(errorMsg);
       return { success: false, message: errorMsg };
@@ -55,11 +58,7 @@ export function CreditsProvider({ children }) {
    * Force refresh balance from backend
    */
   const refresh = useCallback(async () => {
-    console.log('[Credits] Force refreshing balance...');
     const result = await fetch(true);
-    if (result.success) {
-      console.log('[Credits] Balance refreshed:', result.balance);
-    }
     return result;
   }, [fetch]);
 
@@ -71,7 +70,6 @@ export function CreditsProvider({ children }) {
     if (balance !== null) {
       const newBalance = Math.max(0, balance - amount);
       setBalance(newBalance);
-      console.log('[Credits] Optimistic deduction:', amount, '-> new balance:', newBalance);
     }
   }, [balance]);
 
@@ -82,14 +80,22 @@ export function CreditsProvider({ children }) {
     if (balance !== null) {
       const newBalance = balance + amount;
       setBalance(newBalance);
-      console.log('[Credits] Reverted deduction:', amount, '-> new balance:', newBalance);
     }
   }, [balance]);
 
-  // Fetch balance on component mount
+  // Fetch balance only after authentication is confirmed
   useEffect(() => {
+    if (authLoading) {
+      return;
+    }
+    if (!isAuthenticated) {
+      setBalance(null);
+      setLastFetch(null);
+      setIsLoading(false);
+      return;
+    }
     fetch();
-  }, []);
+  }, [isAuthenticated, authLoading, fetch]);
 
   const value = {
     balance,
