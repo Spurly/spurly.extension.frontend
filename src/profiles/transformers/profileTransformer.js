@@ -28,6 +28,7 @@ export function transformProfileEntity(rawProfile) {
     company: rawProfile.company?.trim() || '',
     location: rawProfile.location?.trim() || '',
     profileUrl: rawProfile.profileUrl,
+    source: rawProfile.source || 'linkedin', // Preserve source, default to linkedin for safety
     capturedAt: new Date().toISOString(),
   };
 }

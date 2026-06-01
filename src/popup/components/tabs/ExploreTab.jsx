@@ -495,8 +495,20 @@ export default function ExploreTab({
     return [...enrichedProfiles, ...profiles];
   }, [enrichedProfiles, profiles]);
 
+  // A session is "LinkedIn-only" when it has profiles and none came from Sales
+  // Navigator (the only two sources are 'linkedin' | 'sales-navigator'). Regular
+  // LinkedIn capture can't reliably get structured experience/skills, so we hide
+  // the Current Company and Skills columns for these sessions.
+  const isLinkedInOnlySession = useMemo(
+    () =>
+      displayProfiles.length > 0 &&
+      displayProfiles.every((p) => p.source !== "sales-navigator"),
+    [displayProfiles],
+  );
+
   const columns = useMemo(
     () => [
+      // Columns hidden for LinkedIn-only sessions: currentCompany, skills.
       {
         key: "name",
         header: "Name",
@@ -622,8 +634,12 @@ export default function ExploreTab({
             </button>
           ) : null,
       },
-    ],
-    [],
+    ].filter(
+      (col) =>
+        !isLinkedInOnlySession ||
+        (col.key !== "currentCompany" && col.key !== "skills"),
+    ),
+    [isLinkedInOnlySession],
   );
 
   const handleToggleAllVisible = (rows, allSelected) => {

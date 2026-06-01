@@ -21,6 +21,22 @@ export function injectHighlightStyles(highlightStyle) {
   document.head.appendChild(style);
 }
 
+// Inline styles applied directly to the card so the highlight is guaranteed to
+// render regardless of the page's own CSS (LinkedIn nests opaque backgrounds
+// deep inside the card, which can hide a stylesheet-driven background). An
+// outline + box-shadow paints ON TOP of content and never shifts layout.
+// Only the background is set inline — LinkedIn nests opaque backgrounds that
+// cover the stylesheet's background, so we force it here. The glow/shimmer comes
+// from the injected stylesheet (HIGHLIGHT_STYLE) for BOTH page types, so we must
+// NOT add a box-shadow here or it doubles up and creates a "depth" effect.
+const HIGHLIGHT_INLINE_STYLE = {
+  backgroundColor: '#ede9fe',
+  transition: 'background-color 0.3s ease',
+};
+
+// Remembers the properties we touched so removeHighlight can restore cleanly.
+let savedInlineStyle = null;
+
 /**
  * Highlights a card element with visual indicator
  * @param {HTMLElement} element - Card element to highlight
@@ -28,13 +44,23 @@ export function injectHighlightStyles(highlightStyle) {
 export function highlightCard(element) {
   if (!element) return;
 
-  // Remove previous highlight
-  if (currentHighlightedCard) {
-    currentHighlightedCard.removeAttribute('data-linkedin-capture-highlight');
+  // Remove previous highlight first
+  removeHighlight();
+
+  // Attribute drives the injected shimmer stylesheet (descendant transparency).
+  element.setAttribute('data-linkedin-capture-highlight', 'true');
+
+  // Inline styles guarantee visibility even when the stylesheet is overridden.
+  savedInlineStyle = {};
+  for (const [prop, value] of Object.entries(HIGHLIGHT_INLINE_STYLE)) {
+    savedInlineStyle[prop] = element.style[prop];
+    element.style.setProperty(
+      prop.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase()),
+      value,
+      'important'
+    );
   }
 
-  // Add highlight to new card
-  element.setAttribute('data-linkedin-capture-highlight', 'true');
   currentHighlightedCard = element;
 
   // Scroll into view
@@ -45,10 +71,24 @@ export function highlightCard(element) {
  * Removes highlight from current card
  */
 export function removeHighlight() {
-  if (currentHighlightedCard) {
-    currentHighlightedCard.removeAttribute('data-linkedin-capture-highlight');
-    currentHighlightedCard = null;
+  if (!currentHighlightedCard) return;
+
+  currentHighlightedCard.removeAttribute('data-linkedin-capture-highlight');
+
+  // Restore any inline styles we overwrote.
+  if (savedInlineStyle) {
+    for (const [prop, value] of Object.entries(savedInlineStyle)) {
+      const cssProp = prop.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
+      if (value) {
+        currentHighlightedCard.style.setProperty(cssProp, value);
+      } else {
+        currentHighlightedCard.style.removeProperty(cssProp);
+      }
+    }
+    savedInlineStyle = null;
   }
+
+  currentHighlightedCard = null;
 }
 
 /**

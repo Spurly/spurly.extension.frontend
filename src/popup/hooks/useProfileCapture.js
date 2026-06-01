@@ -347,9 +347,22 @@ export function useProfileCapture(activeSession, { onAutoSave, onRefreshSessions
         }, 200);
       } else if (message.action === MESSAGE_TYPES.CAPTURE_COMPLETE) {
         setIsCapturing(false);
-        reloadBuffer(sessionRef.current);
         setStatus('Capture complete.');
-        setTimeout(() => setStatus('idle'), 3000);
+        // Auto-save on natural completion (mirrors stop() behaviour)
+        setTimeout(async () => {
+          const sid = sessionRef.current;
+          if (!sid) {
+            setTimeout(() => setStatus('idle'), 2000);
+            return;
+          }
+          const list = await reloadBuffer(sid);
+          if (list.length > 0) {
+            const result = await saveRef.current?.();
+            onAutoSaveRef.current?.(result);
+          } else {
+            setTimeout(() => setStatus('idle'), 2000);
+          }
+        }, 500);
       }
     };
 

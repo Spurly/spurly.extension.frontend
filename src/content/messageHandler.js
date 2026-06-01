@@ -6,7 +6,7 @@
 import { MESSAGE_TYPES } from 'constants/messages';
 import { extractAndNotify } from 'profiles/controllers/extraction';
 import { clearProfiles } from 'profiles/gateways/profile-store';
-import { scrapeProfileData } from 'profiles/services/profileScraper';
+import { scrapeProfileData, prepareProfilePage } from 'profiles/scrapers';
 
 let abortController = null;
 let isCapturing = false;
@@ -123,9 +123,8 @@ async function handleScrapeProfileData(message, sendResponse) {
     console.log('[LinkedIn Capture] Starting profile data scrape for:', message.profileUrl);
     const profileUrl = message.profileUrl || window.location.href;
 
-    // Expand hidden sections before scraping
-    await openContactInfoModal();
-    await expandAboutSection();
+    // Expand hidden sections before scraping (page-specific, routed)
+    await prepareProfilePage();
 
     const profileData = scrapeProfileData(profileUrl);
     console.log('[LinkedIn Capture] Profile scrape completed with status:', profileData.scrapingStatus);
@@ -136,64 +135,6 @@ async function handleScrapeProfileData(message, sendResponse) {
   }
 }
 
-/**
- * Click the "Show all" button on contact info to open the modal with full details
- */
-async function openContactInfoModal() {
-  try {
-    // Find the "Show all" button in contact info section
-    const contactSection = document.querySelector('[data-sn-view-name="lead-contact-info"]');
-    if (!contactSection) return;
-
-    const buttons = contactSection.querySelectorAll('button');
-    let showAllBtn = null;
-    for (const btn of buttons) {
-      const text = btn.textContent.trim();
-      if (text.toLowerCase().includes('show all')) {
-        showAllBtn = btn;
-        break;
-      }
-    }
-
-    if (showAllBtn) {
-      console.log('[LinkedIn Capture] Clicking Show all button to reveal contact info');
-      showAllBtn.click();
-      // Wait for modal to appear
-      await new Promise(resolve => setTimeout(resolve, 2000));
-    }
-  } catch (error) {
-    console.error('[LinkedIn Capture] Error opening contact modal:', error);
-  }
-}
-
-/**
- * Click the "Show more" button on about section to expand full bio
- */
-async function expandAboutSection() {
-  try {
-    const aboutSection = document.querySelector('[data-sn-view-name="feature-about-lead"]');
-    if (!aboutSection) return;
-
-    const buttons = aboutSection.querySelectorAll('button');
-    let showMoreBtn = null;
-    for (const btn of buttons) {
-      const text = btn.textContent.trim();
-      if (text.toLowerCase().includes('show more') || text.toLowerCase().includes('more')) {
-        showMoreBtn = btn;
-        break;
-      }
-    }
-
-    if (showMoreBtn) {
-      console.log('[LinkedIn Capture] Clicking Show more button to expand about section');
-      showMoreBtn.click();
-      // Wait for section to expand
-      await new Promise(resolve => setTimeout(resolve, 1500));
-    }
-  } catch (error) {
-    console.error('[LinkedIn Capture] Error expanding about section:', error);
-  }
-}
 
 /**
  * Main message listener setup

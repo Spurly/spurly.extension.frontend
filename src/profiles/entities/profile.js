@@ -36,6 +36,7 @@ export const PROFILE_SCHEMA = {
 
   // Metadata
   profileUrl: '',
+  source: 'linkedin', // linkedin | sales-navigator
   scrapingStatus: 'pending', // pending | success | partial | failed
   scrapedAt: null,
   scrapingErrors: [], // array of field names that failed to scrape

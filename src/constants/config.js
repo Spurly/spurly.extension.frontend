@@ -36,9 +36,8 @@ export const HIGHLIGHT_STYLE = `
     display: contents;
   }
 
-  /* Parent row owns all the visuals — single continuous lavender surface
-     that covers the checkbox gutter and the inner card uniformly. */
-  li:has([data-linkedin-capture-highlight]) {
+  /* Direct attribute selector — applies to both li (Sales Nav) and div[role="listitem"] (LinkedIn) */
+  [data-linkedin-capture-highlight] {
     background-color: #ede9fe !important;
     background-image: linear-gradient(
       110deg,
@@ -50,17 +49,19 @@ export const HIGHLIGHT_STYLE = `
     ) !important;
     background-size: 220% 100% !important;
     background-repeat: no-repeat !important;
+    border-radius: 8px !important;
     animation:
       lin-cap-shimmer 2.4s linear infinite,
       lin-cap-glow 2s ease-in-out infinite !important;
     transition: background-color 0.3s ease !important;
   }
 
-  /* Inner card is transparent so the parent's surface flows through with
-     no seam between the checkbox area and the card body. */
-  [data-linkedin-capture-highlight],
-  [data-linkedin-capture-highlight] > * {
+  /* ALL nested elements are transparent so the parent's lavender surface flows
+     through. LinkedIn nests the real card behind a display:contents wrapper, so
+     direct-children-only isn't enough — we need every descendant. */
+  [data-linkedin-capture-highlight] * {
     background-color: transparent !important;
+    background-image: none !important;
   }
 
   @keyframes lin-cap-shimmer {
