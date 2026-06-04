@@ -11,20 +11,7 @@ const DEFAULTS = [
     name: 'Intro',
     subject: "Quick thought on {{company}}'s growth",
     body:
-      "Hi {{name}},\n\nNoticed your work as {{title}} at {{company}}. We've been helping similar teams cut their pipeline-to-meeting time roughly in half. Worth a 15-min look next week?\n\n— Sam",
-  },
-  {
-    id: 'followup',
-    name: 'Follow-up',
-    subject: 'Circling back',
-    body:
-      "Hi {{name}},\n\nQuick follow-up on my last note. If calendars are easier, here's a link: cal.com/sam/15\n\n— Sam",
-  },
-  {
-    id: 'blank',
-    name: 'Blank',
-    subject: '',
-    body: '',
+      "Hi {{name}},\n\nNoticed your work as {{title}} at {{company}}. We've been helping similar teams cut their pipeline-to-meeting time roughly in half. Worth a 15-min look next week?\n\n— {{sender}}",
   },
 ];
 
@@ -46,7 +33,20 @@ export async function getTemplates() {
     await set(DEFAULTS);
     return DEFAULTS;
   }
-  return list;
+  // Migrate: drop removed default templates and fix hardcoded sender names
+  const REMOVED_IDS = new Set(['followup', 'blank']);
+  let migrated = list
+    .filter((t) => !REMOVED_IDS.has(t.id))
+    .map((t) => ({
+      ...t,
+      body: t.body.replace(/— Sam\b/g, '— {{sender}}'),
+      subject: t.subject.replace(/— Sam\b/g, '— {{sender}}'),
+    }));
+  if (migrated.length === 0) migrated = DEFAULTS;
+  const changed = migrated.length !== list.length ||
+    migrated.some((t, i) => t.body !== list[i]?.body || t.subject !== list[i]?.subject);
+  if (changed) await set(migrated);
+  return migrated;
 }
 
 export async function saveTemplate(t) {

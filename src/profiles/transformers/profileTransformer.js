@@ -27,6 +27,11 @@ export function transformProfileEntity(rawProfile) {
     title: rawProfile.title?.trim() || '',
     company: rawProfile.company?.trim() || '',
     location: rawProfile.location?.trim() || '',
+    // Connection degree (1/2/3) — only set by the Sales Navigator scraper;
+    // null for sources that don't expose it (matches backend default).
+    connectionDegree: [1, 2, 3].includes(rawProfile.connectionDegree)
+      ? rawProfile.connectionDegree
+      : null,
     profileUrl: rawProfile.profileUrl,
     source: rawProfile.source || 'linkedin', // Preserve source, default to linkedin for safety
     capturedAt: new Date().toISOString(),

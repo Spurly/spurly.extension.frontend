@@ -24,6 +24,14 @@ let keepAliveTimer = null;
 // waiting out the in-progress human-like delay before VISIT_COMPLETE fires.
 let cancelWait = null;
 
+let inmailAborted = false;
+let currentInmailTabId = null;
+let inmailCancelWait = null;
+
+let connectAborted = false;
+let currentConnectTabId = null;
+let connectCancelWait = null;
+
 function startKeepAlive() {
   keepAliveTimer = setInterval(
     () => chrome.runtime.getPlatformInfo(() => {}),
@@ -271,6 +279,221 @@ async function runVisitSession(profiles, sessionId) {
     .catch(() => {});
 }
 
+function randomDelayInmail(min, max) {
+  const ms = min + Math.random() * (max - min);
+  return new Promise((resolve) => {
+    if (inmailAborted) { resolve(); return; }
+    let timer = null;
+    const finish = () => {
+      if (timer) clearTimeout(timer);
+      inmailCancelWait = null;
+      resolve();
+    };
+    timer = setTimeout(finish, ms);
+    inmailCancelWait = finish;
+  });
+}
+
+function waitForInmailTabLoad(tabId) {
+  return new Promise((resolve) => {
+    if (inmailAborted) { resolve(); return; }
+    function finish() {
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      inmailCancelWait = null;
+      resolve();
+    }
+    function onUpdated(id, info) {
+      if (id === tabId && info.status === "complete") finish();
+    }
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    inmailCancelWait = finish;
+    chrome.tabs.get(tabId, (tab) => {
+      if (chrome.runtime.lastError) return;
+      if (tab && tab.status === "complete") finish();
+    });
+  });
+}
+
+async function runInmailSession(profiles, subject, body) {
+  inmailAborted = false;
+  inmailCancelWait = null;
+  startKeepAlive();
+
+  const results = [];
+  let inmailTabId = null;
+
+  try {
+    const tab = await chrome.tabs.create({ url: profiles[0].profileUrl, active: false });
+    inmailTabId = tab.id;
+    currentInmailTabId = inmailTabId;
+  } catch (err) {
+    console.error("[LinkedIn Capture] Failed to open InMail tab:", err);
+    stopKeepAlive();
+    chrome.runtime.sendMessage({
+      action: MESSAGE_TYPES.INMAIL_COMPLETE,
+      results: [],
+    }).catch(() => {});
+    return;
+  }
+
+  for (let i = 0; i < profiles.length; i++) {
+    if (inmailAborted) break;
+    const profile = profiles[i];
+
+    try {
+      if (i > 0) await chrome.tabs.update(inmailTabId, { url: profile.profileUrl });
+      await waitForInmailTabLoad(inmailTabId);
+      if (inmailAborted) break;
+
+      // Let the profile page settle before interacting
+      await randomDelayInmail(3000, 5000);
+      if (inmailAborted) break;
+
+      let result;
+      try {
+        const response = await chrome.tabs.sendMessage(inmailTabId, {
+          action: MESSAGE_TYPES.SEND_INMAIL,
+          subject: profile._subject || subject,
+          body: profile._body || body,
+          profileUrl: profile.profileUrl,
+        });
+        result = response || { success: false, error: "No response from content script" };
+      } catch (err) {
+        result = { success: false, error: err?.message || "Content script unreachable" };
+      }
+
+      results.push({ profileUrl: profile.profileUrl, name: profile.name || "", ...result });
+
+      chrome.runtime.sendMessage({
+        action: MESSAGE_TYPES.INMAIL_PROGRESS,
+        current: i + 1,
+        total: profiles.length,
+        results: [...results],
+      }).catch(() => {});
+
+      // Human-like gap between sends — longer than scraping to respect InMail limits
+      if (i < profiles.length - 1 && !inmailAborted) {
+        await randomDelayInmail(15000, 30000);
+      }
+    } catch (err) {
+      console.error("[LinkedIn Capture] InMail send failed for:", profile.profileUrl, err);
+      results.push({ profileUrl: profile.profileUrl, name: profile.name || "", success: false, error: err?.message });
+    }
+  }
+
+  if (inmailTabId) chrome.tabs.remove(inmailTabId).catch(() => {});
+  currentInmailTabId = null;
+  stopKeepAlive();
+
+  chrome.runtime.sendMessage({
+    action: MESSAGE_TYPES.INMAIL_COMPLETE,
+    results,
+  }).catch(() => {});
+}
+
+function randomDelayConnect(min, max) {
+  const ms = min + Math.random() * (max - min);
+  return new Promise((resolve) => {
+    if (connectAborted) { resolve(); return; }
+    let timer = null;
+    const finish = () => {
+      if (timer) clearTimeout(timer);
+      connectCancelWait = null;
+      resolve();
+    };
+    timer = setTimeout(finish, ms);
+    connectCancelWait = finish;
+  });
+}
+
+function waitForConnectTabLoad(tabId) {
+  return new Promise((resolve) => {
+    if (connectAborted) { resolve(); return; }
+    function finish() {
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      connectCancelWait = null;
+      resolve();
+    }
+    function onUpdated(id, info) {
+      if (id === tabId && info.status === "complete") finish();
+    }
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    connectCancelWait = finish;
+    chrome.tabs.get(tabId, (tab) => {
+      if (chrome.runtime.lastError) return;
+      if (tab && tab.status === "complete") finish();
+    });
+  });
+}
+
+async function runConnectSession(profiles, note) {
+  connectAborted = false;
+  connectCancelWait = null;
+  startKeepAlive();
+
+  const results = [];
+  let connectTabId = null;
+
+  try {
+    const tab = await chrome.tabs.create({ url: profiles[0].profileUrl, active: false });
+    connectTabId = tab.id;
+    currentConnectTabId = connectTabId;
+  } catch (err) {
+    console.error("[LinkedIn Capture] Failed to open Connect tab:", err);
+    stopKeepAlive();
+    chrome.runtime.sendMessage({ action: MESSAGE_TYPES.CONNECT_COMPLETE, results: [] }).catch(() => {});
+    return;
+  }
+
+  for (let i = 0; i < profiles.length; i++) {
+    if (connectAborted) break;
+    const profile = profiles[i];
+
+    try {
+      if (i > 0) await chrome.tabs.update(connectTabId, { url: profile.profileUrl });
+      await waitForConnectTabLoad(connectTabId);
+      if (connectAborted) break;
+
+      await randomDelayConnect(3000, 5000);
+      if (connectAborted) break;
+
+      let result;
+      try {
+        const response = await chrome.tabs.sendMessage(connectTabId, {
+          action: MESSAGE_TYPES.SEND_CONNECT,
+          note: profile._note || note,
+          profileUrl: profile.profileUrl,
+        });
+        result = response || { success: false, error: "No response from content script" };
+      } catch (err) {
+        result = { success: false, error: err?.message || "Content script unreachable" };
+      }
+
+      results.push({ profileUrl: profile.profileUrl, name: profile.name || "", ...result });
+
+      chrome.runtime.sendMessage({
+        action: MESSAGE_TYPES.CONNECT_PROGRESS,
+        current: i + 1,
+        total: profiles.length,
+        results: [...results],
+      }).catch(() => {});
+
+      if (i < profiles.length - 1 && !connectAborted) {
+        await randomDelayConnect(30000, 60000);
+      }
+    } catch (err) {
+      console.error("[LinkedIn Capture] Connect failed for:", profile.profileUrl, err);
+      results.push({ profileUrl: profile.profileUrl, name: profile.name || "", success: false, error: err?.message });
+    }
+  }
+
+  if (connectTabId) chrome.tabs.remove(connectTabId).catch(() => {});
+  currentConnectTabId = null;
+  stopKeepAlive();
+
+  chrome.runtime.sendMessage({ action: MESSAGE_TYPES.CONNECT_COMPLETE, results }).catch(() => {});
+}
+
 chrome.runtime.onInstalled.addListener((details) => {
   console.log("[LinkedIn Capture] Extension", details.reason);
 });
@@ -290,6 +513,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     stopKeepAlive();
     saveVisitState({ isVisiting: false, current: 0, total: 0 });
+    sendResponse({ success: true });
+  } else if (message.action === MESSAGE_TYPES.START_CONNECT_SESSION) {
+    runConnectSession(message.profiles, message.note);
+    sendResponse({ success: true });
+  } else if (message.action === MESSAGE_TYPES.STOP_CONNECT_SESSION) {
+    connectAborted = true;
+    if (connectCancelWait) connectCancelWait();
+    if (currentConnectTabId) {
+      chrome.tabs.remove(currentConnectTabId).catch(() => {});
+      currentConnectTabId = null;
+    }
+    stopKeepAlive();
+    sendResponse({ success: true });
+  } else if (message.action === MESSAGE_TYPES.START_INMAIL_SESSION) {
+    runInmailSession(message.profiles, message.subject, message.body);
+    sendResponse({ success: true });
+  } else if (message.action === MESSAGE_TYPES.STOP_INMAIL_SESSION) {
+    inmailAborted = true;
+    if (inmailCancelWait) inmailCancelWait();
+    if (currentInmailTabId) {
+      chrome.tabs.remove(currentInmailTabId).catch(() => {});
+      currentInmailTabId = null;
+    }
+    stopKeepAlive();
     sendResponse({ success: true });
   } else {
     sendResponse({ success: true });

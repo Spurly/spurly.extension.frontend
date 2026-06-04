@@ -1,10 +1,8 @@
-/**
- * ReachOutTab — recipients, composer, live preview.
- * Templates persist via templateStore.
- */
 import React, { useState, useEffect } from 'react';
 import * as I from '../../../common/components/Icon.jsx';
 import { getTemplates } from 'templates/gateways/template-store';
+import { useInmailSend } from '../../hooks/useInmailSend.js';
+import { useAuth } from '../../../context/AuthContext.jsx';
 
 export default function ReachOutTab({ capture, onToast }) {
   const { profiles, selectedIds, toggle } = capture;
@@ -13,6 +11,10 @@ export default function ReachOutTab({ capture, onToast }) {
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [previewIdx, setPreviewIdx] = useState(0);
+
+  const { isSending, progress, startSending, stopSending } = useInmailSend();
+  const { user } = useAuth();
+  const senderName = (user?.name || '').split(' ')[0] || 'me';
 
   useEffect(() => {
     getTemplates().then((list) => {
@@ -53,7 +55,8 @@ export default function ReachOutTab({ capture, onToast }) {
     return str
       .replace(/\{\{name\}\}/g, (p.name || '').split(' ')[0])
       .replace(/\{\{company\}\}/g, p.company || '')
-      .replace(/\{\{title\}\}/g, p.title || '');
+      .replace(/\{\{title\}\}/g, p.title || '')
+      .replace(/\{\{sender\}\}/g, senderName);
   };
 
   const toggleRec = (p) => toggle(p);
@@ -65,6 +68,10 @@ export default function ReachOutTab({ capture, onToast }) {
     let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
     return Math.abs(h) % 360;
   };
+
+  const sentCount = progress.results.filter((r) => r.success).length;
+  const failCount = progress.results.filter((r) => !r.success).length;
+  const showResults = !isSending && progress.results.length > 0;
 
   return (
     <div className="tab-panel" data-active={true}>
@@ -88,7 +95,8 @@ export default function ReachOutTab({ capture, onToast }) {
                 key={p.profileUrl}
                 className="rec-row"
                 data-selected={selectedIds.has(p.profileUrl)}
-                onClick={() => toggleRec(p)}
+                onClick={() => !isSending && toggleRec(p)}
+                style={isSending ? { pointerEvents: 'none', opacity: 0.6 } : {}}
               >
                 <div className="checkbox"><I.Check /></div>
                 <div className="avatar" style={{ '--h': hashHue(p.name) }}>{initials(p.name)}</div>
@@ -110,7 +118,8 @@ export default function ReachOutTab({ capture, onToast }) {
                   key={t.id}
                   className="template-tab"
                   data-active={tplId === t.id}
-                  onClick={() => switchTpl(t.id)}
+                  onClick={() => !isSending && switchTpl(t.id)}
+                  disabled={isSending}
                 >
                   {t.name}
                 </button>
@@ -120,9 +129,9 @@ export default function ReachOutTab({ capture, onToast }) {
           <div className="composer-body">
             <div className="token-bar">
               <span className="lbl">Insert</span>
-              <button className="token-chip" onClick={() => insertToken('{{name}}')}>{'{{name}}'}</button>
-              <button className="token-chip" onClick={() => insertToken('{{company}}')}>{'{{company}}'}</button>
-              <button className="token-chip" onClick={() => insertToken('{{title}}')}>{'{{title}}'}</button>
+              <button className="token-chip" disabled={isSending} onClick={() => insertToken('{{name}}')}>{'{{name}}'}</button>
+              <button className="token-chip" disabled={isSending} onClick={() => insertToken('{{company}}')}>{'{{company}}'}</button>
+              <button className="token-chip" disabled={isSending} onClick={() => insertToken('{{title}}')}>{'{{title}}'}</button>
             </div>
             <div className="composer-edit">
               <input
@@ -130,6 +139,7 @@ export default function ReachOutTab({ capture, onToast }) {
                 placeholder="Subject line…"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
+                disabled={isSending}
               />
               <textarea
                 id="msg-area"
@@ -137,22 +147,59 @@ export default function ReachOutTab({ capture, onToast }) {
                 placeholder="Write your message. Use tokens to personalize each send…"
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
+                disabled={isSending}
               />
             </div>
             <div className="composer-foot">
               <div className="char-count">
                 <b>{charCount}</b> chars · roughly {Math.max(1, Math.ceil(charCount / 220))} min read
               </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  className="btn btn-primary btn-sm"
-                  disabled={!sendable}
-                  onClick={() => onToast({ tone: 'ok', text: `Queued ${recipients.length} messages` })}
-                >
-                  <I.Send /> Send to {recipients.length || 0}
-                </button>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                {isSending && (
+                  <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>
+                    {progress.current} / {progress.total}
+                  </span>
+                )}
+                {isSending ? (
+                  <button className="btn btn-ghost btn-sm" onClick={stopSending}>
+                    <I.Stop /> Stop
+                  </button>
+                ) : (
+                  <button
+                    className="btn btn-primary btn-sm"
+                    disabled={!sendable}
+                    onClick={() => {
+                      const filled = recipients.map((p) => ({
+                        ...p,
+                        _subject: fill(subject, p),
+                        _body: fill(body, p),
+                      }));
+                      startSending(filled, { subject, body }, onToast);
+                    }}
+                  >
+                    <I.Send /> Send to {recipients.length || 0}
+                  </button>
+
+                )}
               </div>
             </div>
+
+            {showResults && (
+              <div className="send-stats">
+                <div className="pill" data-tone="ok">
+                  <div className="v">{sentCount}</div>
+                  <div className="k">sent</div>
+                </div>
+                <div className="pill" data-tone={failCount > 0 ? 'err' : undefined}>
+                  <div className="v">{failCount}</div>
+                  <div className="k">failed</div>
+                </div>
+                <div className="pill">
+                  <div className="v">{progress.results.length}</div>
+                  <div className="k">total</div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

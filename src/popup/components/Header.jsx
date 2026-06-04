@@ -9,8 +9,8 @@ import { useCredits } from '../../context/CreditsContext.jsx';
 
 const TABS = [
   { id: 'explore', label: 'Explore', icon: 'Compass' },
-  // Hidden until the Reach Out feature is finished — uncomment to restore.
-  // { id: 'reach',   label: 'Reach Out', icon: 'Send' },
+  { id: 'connect', label: 'Connect', icon: 'Plus' },
+  { id: 'reach', label: 'Reach Out', icon: 'Send' },
 ];
 
 export default function Header({

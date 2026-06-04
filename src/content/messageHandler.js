@@ -7,6 +7,8 @@ import { MESSAGE_TYPES } from 'constants/messages';
 import { extractAndNotify } from 'profiles/controllers/extraction';
 import { clearProfiles } from 'profiles/gateways/profile-store';
 import { scrapeProfileData, prepareProfilePage } from 'profiles/scrapers';
+import { sendInmail } from 'profiles/senders/salesNavigator/inmailSender';
+import { sendConnect } from 'profiles/senders/salesNavigator/connectSender';
 
 let abortController = null;
 let isCapturing = false;
@@ -137,6 +139,29 @@ async function handleScrapeProfileData(message, sendResponse) {
 
 
 /**
+ * Handles SEND_INMAIL message
+ * Finds the InMail compose button on the current profile page, fills
+ * subject + body, and submits. Returns { success, error }.
+ */
+async function handleSendConnect(message, sendResponse) {
+  try {
+    const result = await sendConnect({ note: message.note });
+    sendResponse(result);
+  } catch (error) {
+    sendResponse({ success: false, error: error.message });
+  }
+}
+
+async function handleSendInmail(message, sendResponse) {
+  try {
+    const result = await sendInmail({ subject: message.subject, body: message.body });
+    sendResponse(result);
+  } catch (error) {
+    sendResponse({ success: false, error: error.message });
+  }
+}
+
+/**
  * Main message listener setup
  */
 export function setupMessageListener() {
@@ -161,6 +186,14 @@ export function setupMessageListener() {
       case MESSAGE_TYPES.SCRAPE_PROFILE_DATA:
         handleScrapeProfileData(message, sendResponse);
         return true; // Keep channel open for async response
+
+      case MESSAGE_TYPES.SEND_INMAIL:
+        handleSendInmail(message, sendResponse);
+        return true;
+
+      case MESSAGE_TYPES.SEND_CONNECT:
+        handleSendConnect(message, sendResponse);
+        return true;
 
       default:
         console.warn('[LinkedIn Capture] Unknown action:', message.action);

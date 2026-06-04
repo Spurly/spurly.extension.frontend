@@ -137,6 +137,33 @@ export function extractLocation(card) {
 }
 
 /**
+ * Extracts the connection degree (1st/2nd/3rd) from a Sales Navigator card.
+ * Reads the degree badge text and maps it to 1, 2, or 3. Anything beyond 3rd
+ * (e.g. "3rd+") is treated as 3. Returns null when no degree is present.
+ * @param {HTMLElement} card
+ * @returns {number|null} 1, 2, 3, or null
+ */
+export function extractConnectionDegree(card) {
+  if (!card) return null;
+
+  // Prefer the dedicated degree span; fall back to the badge's a11y text.
+  const degreeEl =
+    card.querySelector(SELECTORS.CONNECTION_DEGREE) ||
+    card.querySelector(SELECTORS.CONNECTION_BADGE);
+  if (!degreeEl) return null;
+
+  const text = degreeEl.textContent || '';
+  const match = text.match(/(\d+)\s*(?:st|nd|rd|th)/i);
+  if (!match) return null;
+
+  const degree = parseInt(match[1], 10);
+  if (Number.isNaN(degree)) return null;
+  if (degree <= 1) return 1;
+  if (degree === 2) return 2;
+  return 3; // 3rd and 3rd+ both map to 3
+}
+
+/**
  * Cleans profile URL by removing embedded tracking parameters.
  */
 function cleanProfileUrl(url) {
@@ -178,6 +205,7 @@ export function extractProfile(card) {
     title: extractTitle(card),
     company: extractCompany(card),
     location: extractLocation(card),
+    connectionDegree: extractConnectionDegree(card),
     profileUrl,
     source: 'sales-navigator', // Sales Navigator source
   };

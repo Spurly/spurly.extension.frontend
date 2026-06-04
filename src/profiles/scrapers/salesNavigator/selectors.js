@@ -12,6 +12,9 @@ export const SELECTORS = {
   COMPANY: 'a[data-anonymize="company-name"]',
   LOCATION: 'span[data-anonymize="location"]',
   PROFILE_LINK: 'a[href*="/sales/lead/"], a[href*="/in/"]',
+  // Connection degree badge (e.g. "· 3rd" / a11y "3rd degree connection")
+  CONNECTION_DEGREE: '.artdeco-entity-lockup__degree',
+  CONNECTION_BADGE: '.artdeco-entity-lockup__badge',
 };
 
 // Card selectors tried in order on a Sales Navigator search/list page.
