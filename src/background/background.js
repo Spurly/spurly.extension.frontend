@@ -7,7 +7,11 @@
  * - Side Panel: opens the extension UI as a persistent sidebar when icon is clicked.
  */
 
-import { MESSAGE_TYPES } from "constants/messages.js";
+import { MESSAGE_TYPES } from "shared/constants/messages.js";
+
+// Allow the side panel to open when the toolbar icon is clicked.
+// Without this, chrome.sidePanel.open() silently fails in MV3.
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 
 // Open side panel when extension icon is clicked
 chrome.action.onClicked.addListener((tab) => {
@@ -373,7 +377,7 @@ async function runInmailSession(profiles, subject, body) {
 
       // Human-like gap between sends — longer than scraping to respect InMail limits
       if (i < profiles.length - 1 && !inmailAborted) {
-        await randomDelayInmail(15000, 30000);
+        await randomDelayInmail(5000, 10000);
       }
     } catch (err) {
       console.error("[LinkedIn Capture] InMail send failed for:", profile.profileUrl, err);
@@ -479,7 +483,7 @@ async function runConnectSession(profiles, note) {
       }).catch(() => {});
 
       if (i < profiles.length - 1 && !connectAborted) {
-        await randomDelayConnect(30000, 60000);
+        await randomDelayConnect(8000, 14000);
       }
     } catch (err) {
       console.error("[LinkedIn Capture] Connect failed for:", profile.profileUrl, err);

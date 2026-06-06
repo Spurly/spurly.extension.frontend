@@ -4,9 +4,9 @@
  */
 
 import { setupMessageListener } from './messageHandler.js';
-import { detectPageType } from 'profiles/services/cardDetection';
-import { injectHighlightStyles } from 'profiles/utils/dom';
-import { HIGHLIGHT_STYLE } from 'constants/config';
+import { detectPageType } from 'explore/gateways/scraper.gateway';
+import { injectHighlightStyles } from 'shared/utils/dom';
+import { HIGHLIGHT_STYLE } from 'shared/constants/config';
 
 /**
  * Initializes content script

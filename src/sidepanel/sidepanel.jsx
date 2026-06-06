@@ -5,11 +5,11 @@
 
 import React from "react";
 import ReactDOM from "react-dom/client";
-import Popup from "popup/components/Popup.jsx";
-import { AuthProvider } from "context/AuthContext.jsx";
-import { CreditsProvider } from "context/CreditsContext.jsx";
-import ProtectedRoute from "popup/components/ProtectedRoute.jsx";
-import "popup/styles/popup.css";
+import Popup from "pages/home/components/Popup.jsx";
+import { AuthProvider } from "shared/auth/hooks/useAuth.js";
+import { CreditsProvider } from "shared/features/credits/context/CreditsContext.jsx";
+import ProtectedRoute from "core/components/ProtectedRoute/ProtectedRoute.jsx";
+import "pages/home/styles/popup.css";
 import "sidepanel/sidepanel.css";
 
 const root = ReactDOM.createRoot(document.getElementById("root"));

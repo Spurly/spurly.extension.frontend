@@ -3,12 +3,12 @@
  * Handles all communication from popup to content script
  */
 
-import { MESSAGE_TYPES } from 'constants/messages';
-import { extractAndNotify } from 'profiles/controllers/extraction';
-import { clearProfiles } from 'profiles/gateways/profile-store';
-import { scrapeProfileData, prepareProfilePage } from 'profiles/scrapers';
-import { sendInmail } from 'profiles/senders/salesNavigator/inmailSender';
-import { sendConnect } from 'profiles/senders/salesNavigator/connectSender';
+import { MESSAGE_TYPES } from 'shared/constants/messages';
+import { extractAndNotify } from 'explore/controllers/extraction.controller';
+import { clearProfiles } from 'explore/gateways/profile-store.gateway';
+import { scrapeProfileData, prepareProfilePage } from 'explore/gateways/scraper.gateway';
+import { sendInmail } from 'reachOut/controllers/inmail.controller';
+import { sendConnect } from 'connect/controllers/connect.controller';
 
 let abortController = null;
 let isCapturing = false;
