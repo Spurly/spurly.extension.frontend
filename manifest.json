@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Spurly",
-  "version": "0.1.0",
-  "description": "Capture lead profiles from LinkedIn Sales Navigator automatically",
+  "version": "1.0.0",
+  "description": "Sales outreach tool for LinkedIn. Lead profiles, organize sessions, and send personalized InMails and connection requests.",
   "permissions": ["activeTab", "storage", "tabs", "sidePanel"],
   "host_permissions": [
     "https://www.linkedin.com/*",

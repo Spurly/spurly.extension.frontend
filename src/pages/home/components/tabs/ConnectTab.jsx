@@ -211,12 +211,6 @@ export default function ConnectTab({ capture, onToast }) {
                   </div>
                 </div>
 
-                <div className="warn-banner">
-                  <I.Warn />
-                  <div>
-                    <b>Connection limits.</b> LinkedIn allows ~100–200 requests/week. Drip respects 30–60s gaps.
-                  </div>
-                </div>
               </>
             ) : (
               <div className="empty">

@@ -247,12 +247,6 @@ export default function ReachOutTab({ capture, onToast }) {
                   </div>
                 </div>
 
-                <div className="warn-banner">
-                  <I.Warn />
-                  <div>
-                    <b>Sending limits.</b> ~100 connection messages/week. Drip respects 60–90s gaps.
-                  </div>
-                </div>
               </>
             ) : (
               <div className="empty">
