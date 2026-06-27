@@ -5,7 +5,7 @@
  */
 
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
-import { getCreditBalance, fetchActionCosts, getActionCosts } from '../gateways/credits-api.js';
+import { getCreditBalance, fetchActionCosts, getActionCosts, isActionBillingEnabled } from '../gateways/credits-api.js';
 import { useAuth } from 'shared/auth/hooks/useAuth.js';
 
 const CreditsContext = createContext(null);
@@ -23,6 +23,26 @@ export function CreditsProvider({ children }) {
   // Live per-action credit costs (DB-backed, fetched once after auth). Starts
   // at the fallback defaults so the UI always has usable values.
   const [costs, setCosts] = useState(() => getActionCosts());
+  // Live per-action billing flags (true = charges credits, false = free).
+  // Mirrors the gateway's module map into React state for display/reactivity.
+  const [billing, setBilling] = useState(() => ({
+    PROFILE_CARD: isActionBillingEnabled('PROFILE_CARD'),
+    PROFILE_DETAILS: isActionBillingEnabled('PROFILE_DETAILS'),
+    SEND_CONNECTION: isActionBillingEnabled('SEND_CONNECTION'),
+    SEND_MESSAGE: isActionBillingEnabled('SEND_MESSAGE'),
+  }));
+
+  // Pull the latest costs + billing flags from the backend and reflect them in
+  // state. Used after auth and whenever the panel becomes visible/focused, so
+  // an admin toggle propagates without any polling.
+  const refreshCosts = useCallback(async () => {
+    const result = await fetchActionCosts();
+    if (result.success) {
+      if (result.costs) setCosts(result.costs);
+      if (result.billing) setBilling(result.billing);
+    }
+    return result;
+  }, []);
 
   /**
    * Fetch user's credit balance from backend
@@ -98,21 +118,22 @@ export function CreditsProvider({ children }) {
       return;
     }
     fetch();
-    // Load live action costs once after auth. On failure the fallback defaults
-    // remain in place, so the UI keeps working.
-    fetchActionCosts().then((result) => {
-      if (result.success && result.costs) {
-        setCosts(result.costs);
-      }
-    });
-  }, [isAuthenticated, authLoading, fetch]);
+    // Load live action costs + billing flags once after auth. On failure the
+    // fallback defaults remain in place, so the UI keeps working. Freshness
+    // afterward is handled just-in-time before each action (in the action
+    // hooks) and by self-healing from the deduct response — no focus/visibility
+    // refresh, which fired excessively during live capture.
+    refreshCosts();
+  }, [isAuthenticated, authLoading, fetch, refreshCosts]);
 
   const value = {
     balance,
     isLoading,
     error,
     costs,
+    billing,
     refresh,
+    refreshCosts,
     optimisticDeduct,
     revertOptimisticDeduct,
   };

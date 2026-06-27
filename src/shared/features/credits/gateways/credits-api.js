@@ -26,6 +26,16 @@ export const DEFAULT_ACTION_COSTS = {
 // (rather than reassigning) so ACTION_CREDIT_COSTS stays a live reference.
 const _liveCosts = { ...DEFAULT_ACTION_COSTS };
 
+// Per-action billing flags from the backend. true => charge credits (default),
+// false => the action is FREE (admin disabled billing for it). Defaults to all
+// true so behavior is unchanged until the live flags load.
+const _billing = {
+  PROFILE_CARD: true,
+  PROFILE_DETAILS: true,
+  SEND_CONNECTION: true,
+  SEND_MESSAGE: true,
+};
+
 /**
  * Live cost map. Kept as a stable reference that fetchActionCosts() updates
  * in place. Prefer getActionCost(feature) for the freshest single value.
@@ -43,6 +53,28 @@ export function getActionCost(feature) {
     return value;
   }
   return DEFAULT_ACTION_COSTS[feature] ?? 0;
+}
+
+/**
+ * Whether credits are charged for a feature. Defaults to true (charge) until
+ * the live flags load, so nothing is accidentally free on a slow/failed fetch.
+ * @param {string} feature
+ * @returns {boolean}
+ */
+export function isActionBillingEnabled(feature) {
+  return _billing[feature] !== false;
+}
+
+/**
+ * Effective cost used for ALL gating and optimistic-UI math: the real cost
+ * when billing is on for the action, or 0 when the admin has made it free.
+ * Using this everywhere means a disabled action never blocks the user and
+ * never optimistically subtracts from the displayed balance.
+ * @param {string} feature
+ * @returns {number}
+ */
+export function getEffectiveActionCost(feature) {
+  return isActionBillingEnabled(feature) ? getActionCost(feature) : 0;
 }
 
 /**
@@ -79,7 +111,12 @@ export async function fetchActionCosts() {
     if (response.ok && data.success && data.data?.costs) {
       // Merge in place so ACTION_CREDIT_COSTS keeps the same reference.
       Object.assign(_liveCosts, data.data.costs);
-      return { success: true, costs: { ..._liveCosts } };
+      // Merge per-action billing flags (may be absent on older backends, in
+      // which case the defaults of "true" remain and billing stays on).
+      if (data.data.billing && typeof data.data.billing === 'object') {
+        Object.assign(_billing, data.data.billing);
+      }
+      return { success: true, costs: { ..._liveCosts }, billing: { ..._billing } };
     }
 
     return { success: false, message: data.message || 'Failed to fetch action costs' };
@@ -183,6 +220,13 @@ export async function deductActionCredit(feature, count = 1) {
 
     const data = await response.json();
 
+    // Self-heal: the deduct endpoint reports the action's current billing flag.
+    // Reconcile our local map from it so an in-progress session reflects an
+    // admin toggle after the very first action, without any polling.
+    if (typeof data?.data?.billingEnabled === 'boolean') {
+      _billing[feature] = data.data.billingEnabled;
+    }
+
     if (!response.ok || !data.success) {
       // 429 = plan daily limit reached — surface this distinctly so callers
       // (background.js) can stop the session and show an appropriate toast.
@@ -216,7 +260,9 @@ export async function deductActionCredit(feature, count = 1) {
  * @returns {number} Credits needed
  */
 export function calculateCreditsNeeded(profileCount, type = 'PROFILE_CARD') {
-  return profileCount * getActionCost(type);
+  // Effective cost: 0 when billing is disabled for the action, so pre-flight
+  // checks pass and the user is never blocked on a free action.
+  return profileCount * getEffectiveActionCost(type);
 }
 
 /**

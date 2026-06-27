@@ -36,7 +36,7 @@ import {
 } from 'sessions/controllers/session.controller';
 import { batchSaveProfiles, batchUpdateProfiles, getSessionProfiles } from '../gateways/profile-api.gateway';
 import { useCredits } from 'shared/features/credits/hooks/useCredits';
-import { calculateCreditsNeeded, hasEnoughCredits, getActionCost } from 'shared/features/credits/gateways/credits-api.js';
+import { calculateCreditsNeeded, hasEnoughCredits, getEffectiveActionCost, isActionBillingEnabled, fetchActionCosts } from 'shared/features/credits/gateways/credits-api.js';
 
 /**
  * The detail scraper emits `firstName`/`lastName` and a nested
@@ -252,12 +252,19 @@ export function useProfileCapture(activeSession, { onAutoSave, onRefreshSessions
   // Track estimated credits that would be used (for display only)
   // NOTE: Actual credit deduction happens on backend AFTER save succeeds
   useEffect(() => {
-    const estimatedCreditsNeeded = buffer.length * getActionCost('PROFILE_CARD');
+    const estimatedCreditsNeeded = buffer.length * getEffectiveActionCost('PROFILE_CARD');
     setCreditsUsed(estimatedCreditsNeeded);
 
-    // Auto-stop and auto-save capture if estimated credits would exceed balance
-    // Buffer shows local profiles - when saved, actual deduction happens on backend
-    if (isCapturing && creditsRemaining !== null && creditsRemaining <= 0 && buffer.length > 0) {
+    // Auto-stop and auto-save capture if estimated credits would exceed balance.
+    // Skip entirely when billing is disabled for card capture (it's free) so a
+    // user with a low/zero balance is never auto-stopped on a free action.
+    if (
+      isActionBillingEnabled('PROFILE_CARD') &&
+      isCapturing &&
+      creditsRemaining !== null &&
+      creditsRemaining <= 0 &&
+      buffer.length > 0
+    ) {
       setIsCapturing(false);
       setStatus('Capture stopped — insufficient credits. Saving captured profiles...');
 
@@ -561,7 +568,10 @@ export function useProfileCapture(activeSession, { onAutoSave, onRefreshSessions
       return { success: false, error: 'Nothing to save — buffer is empty' };
     }
 
-    // Calculate credits needed: 0.5 per profile card
+    // Just-in-time refresh so an admin billing toggle is honored immediately.
+    await fetchActionCosts();
+
+    // Calculate credits needed (0 when billing for card capture is disabled).
     const creditsNeeded = calculateCreditsNeeded(buffer.length, 'PROFILE_CARD');
 
     // Check if user has enough credits
@@ -625,12 +635,16 @@ export function useProfileCapture(activeSession, { onAutoSave, onRefreshSessions
   );
 
   const startVisiting = useCallback(
-    (subset) => {
+    async (subset) => {
       const targets = subset && subset.length ? subset : profiles;
       if (targets.length === 0) return;
 
-      // Calculate credits needed per profile detail capture (DB-backed cost)
-      const creditsNeeded = targets.length * getActionCost('PROFILE_DETAILS');
+      // Just-in-time refresh so an admin billing toggle is honored immediately.
+      await fetchActionCosts();
+
+      // Calculate credits needed per profile detail capture (DB-backed cost).
+      // Effective cost is 0 when billing is disabled for this action (free).
+      const creditsNeeded = targets.length * getEffectiveActionCost('PROFILE_DETAILS');
 
       // Check if balance is loaded
       if (balance === null) {

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { MESSAGE_TYPES } from 'shared/constants/messages.js';
 import { useCredits } from 'shared/features/credits/hooks/useCredits';
-import { hasEnoughCredits, getActionCost } from 'shared/features/credits/gateways/credits-api.js';
+import { hasEnoughCredits, getEffectiveActionCost, fetchActionCosts } from 'shared/features/credits/gateways/credits-api.js';
 import { getDailyUsage } from 'shared/features/usage/gateways/usage-api.js';
 
 export function useInmailSend() {
@@ -27,8 +27,9 @@ export function useInmailSend() {
         const sentCount = message.results.filter((r) => r.success).length;
         if (sentCount > 0) {
           // Cost is charged server-side per successful send; this mirror is
-          // used for the optimistic UI update only.
-          optimisticDeduct(sentCount * getActionCost('SEND_MESSAGE'));
+          // used for the optimistic UI update only. Effective cost is 0 when
+          // billing is disabled for this action, so the balance isn't touched.
+          optimisticDeduct(sentCount * getEffectiveActionCost('SEND_MESSAGE'));
           setTimeout(() => refreshBalance(), 2000);
         }
 
@@ -64,8 +65,14 @@ export function useInmailSend() {
     if (!recipients.length || !body.trim()) return;
     onToastRef.current = onToast;
 
-    // Pre-flight 1: credit balance check
-    const needed = recipients.length * getActionCost('SEND_MESSAGE');
+    // Just-in-time refresh: pull the latest cost + billing flags right before
+    // gating so an admin toggle is honored immediately (no polling). Failure
+    // keeps the last-known values, so a network blip never blocks the action.
+    await fetchActionCosts();
+
+    // Pre-flight 1: credit balance check (effective cost is 0 when this action
+    // is free, so the check passes and never blocks the user).
+    const needed = recipients.length * getEffectiveActionCost('SEND_MESSAGE');
     if (balance !== null && !hasEnoughCredits(balance, needed)) {
       onToast?.({ tone: 'warn', text: `Need ${needed} credit${needed !== 1 ? 's' : ''} to send — current balance: ${balance.toFixed(1)}` });
       return;
