@@ -7,7 +7,10 @@
  *   connectionCount, followerCount,
  *   experiences[], education[], skills[], languages[]
  *
- * LinkedIn's profile DOM is heavily class-obfuscated (e.g. `_6bc9d9b3`), so we
+ * All DOM selector strings live in ./selectors.js (DETAIL.*). Update a selector
+ * there — both scrapers pick it up automatically.
+ *
+ * LinkedIn's profile DOM is heavily class-obfuscated (e.g. `f6f8855e`), so we
  * anchor on the few STABLE things instead of class names:
  *   - sections carry `componentkey` ids ("...About", "...ExperienceTopLevelSection")
  *     and visible <h2> headings ("About", "Experience", "Education", ...)
@@ -19,6 +22,7 @@
  * This is isolated from the Sales Navigator scraper — neither imports the other.
  */
 
+import { DETAIL } from './selectors';
 import {
   createEmptyProfile,
   EXPERIENCE_SCHEMA,
@@ -26,10 +30,6 @@ import {
   SKILL_SCHEMA,
   LANGUAGE_SCHEMA,
 } from 'explore/entities/profile.entity';
-
-// Class LinkedIn currently uses for "prominent" lines (name, role title, company,
-// school). Kept in one place so it's easy to update if LinkedIn changes it.
-const PROMINENT = 'f6f8855e';
 
 /**
  * Main entry — extract everything available from the current /in/ page.
@@ -43,8 +43,8 @@ export function scrapeProfileData(profileUrl) {
 
   // Rich diagnostics so we can see what the live DOM exposes (class names and
   // section structure change often). Surfaced in the background console.
-  const expSection = findSection('Experience', 'ExperienceTopLevelSection') || findSection('Experience');
-  const eduSection = findSection('Education', 'Education');
+  const expSection = findSection('Experience', DETAIL.SECTION_EXPERIENCE) || findSection('Experience');
+  const eduSection = findSection('Education', DETAIL.SECTION_EDUCATION);
   profile._debugInfo = {
     scraper: 'linkedin',
     pageTitle: document.title,
@@ -53,18 +53,18 @@ export function scrapeProfileData(profileUrl) {
       .map(h => clean(h.textContent))
       .filter(Boolean)
       .slice(0, 20),
-    prominentCount: document.querySelectorAll(`.${PROMINENT}`).length,
+    prominentCount: document.querySelectorAll(`.${DETAIL.PROMINENT_CLASS}`).length,
     componentKeysSample: Array.from(document.querySelectorAll('[componentkey]'))
       .map(el => el.getAttribute('componentkey'))
       .filter(k => /Experience|Education|Skill|Language|entity-collection/i.test(k))
       .slice(0, 15),
     foundExperienceSection: !!expSection,
     experienceItemCount: expSection
-      ? expSection.querySelectorAll('[componentkey*="entity-collection-item"]').length
+      ? expSection.querySelectorAll(DETAIL.COLLECTION_ITEM).length
       : 0,
     foundEducationSection: !!eduSection,
-    companyLinks: document.querySelectorAll('a[href*="/company/"]').length,
-    schoolLinks: document.querySelectorAll('a[href*="/school/"]').length,
+    companyLinks: document.querySelectorAll(DETAIL.COMPANY_LINK).length,
+    schoolLinks: document.querySelectorAll(DETAIL.SCHOOL_LINK).length,
   };
 
   console.log('[LinkedIn Scraper] Debug:', profile._debugInfo);
@@ -154,7 +154,7 @@ function scrapeBasicInfo() {
 
   // Headline — first "prominent" line in the topcard that isn't the name.
   if (topcard) {
-    const prominent = topcard.querySelectorAll(`p.${PROMINENT}, .${PROMINENT}`);
+    const prominent = topcard.querySelectorAll(`p.${DETAIL.PROMINENT_CLASS}, .${DETAIL.PROMINENT_CLASS}`);
     for (const el of prominent) {
       const text = clean(el.textContent);
       if (text && text !== `${info.firstName} ${info.lastName}`.trim()) {
@@ -186,7 +186,7 @@ function scrapeBasicInfo() {
  * "Topcard"; fall back to the <section> that holds the name heading.
  */
 function getTopcard() {
-  const byKey = document.querySelector('[componentkey*="Topcard"], [componentkey*="topcard"]');
+  const byKey = document.querySelector(DETAIL.TOPCARD);
   if (byKey) return byKey.closest('section') || byKey;
   // Fallback: the section containing the first h1.
   const h1 = document.querySelector('h1');
@@ -198,9 +198,9 @@ function getTopcard() {
 // ---------------------------------------------------------------------------
 
 function scrapeAbout() {
-  const section = findSection('About', 'About');
+  const section = findSection('About', DETAIL.SECTION_ABOUT);
   if (!section) return '';
-  const box = section.querySelector('[data-testid="expandable-text-box"]');
+  const box = section.querySelector(DETAIL.EXPANDABLE_TEXT);
   const text = clean((box || section).textContent);
   // Strip the leading "About" heading if we fell back to the whole section.
   return text.replace(/^About\s*/i, '').trim();
@@ -239,20 +239,20 @@ function scrapeStats() {
 
 function scrapeExperience() {
   const section =
-    findSection('Experience', 'ExperienceTopLevelSection') || findSection('Experience');
+    findSection('Experience', DETAIL.SECTION_EXPERIENCE) || findSection('Experience');
   if (!section) return [];
 
   const experiences = [];
   const seen = new Set();
-  const items = section.querySelectorAll('[componentkey*="entity-collection-item"]');
+  const items = section.querySelectorAll(DETAIL.COLLECTION_ITEM);
 
   items.forEach(item => {
-    const companyLink = item.querySelector('a[href*="/company/"]');
+    const companyLink = item.querySelector(DETAIL.COMPANY_LINK);
     const companyUrl = companyLink ? cleanUrl(companyLink.href) : '';
 
     // Grouped layout: one company header + a <ul> of role <li>s.
     const roleItems = Array.from(item.querySelectorAll('ul > li')).filter(li =>
-      li.querySelector(`.${PROMINENT}`)
+      li.querySelector(`.${DETAIL.PROMINENT_CLASS}`)
     );
 
     if (roleItems.length > 0) {
@@ -285,11 +285,11 @@ function parseRole(li, company, companyUrl) {
 function parseSingleExperience(item, companyUrl) {
   const exp = { ...EXPERIENCE_SCHEMA, companyUrl };
 
-  const block = item.querySelector('a[href*="/company/"]') || item;
+  const block = item.querySelector(DETAIL.COMPANY_LINK) || item;
   const ps = Array.from(block.querySelectorAll('p'));
 
   // First prominent <p> = title; the following non-date <p> = company.
-  const titleEl = ps.find(p => p.className.includes(PROMINENT));
+  const titleEl = ps.find(p => p.className.includes(DETAIL.PROMINENT_CLASS));
   exp.title = clean(titleEl?.textContent || '');
 
   for (const p of ps) {
@@ -318,16 +318,16 @@ function addExperience(list, seen, exp) {
 // ---------------------------------------------------------------------------
 
 function scrapeEducation() {
-  const section = findSection('Education', 'Education');
+  const section = findSection('Education', DETAIL.SECTION_EDUCATION);
   if (!section) return [];
 
   const education = [];
   const seen = new Set();
 
   // Prefer school-link blocks; fall back to entity-collection-items.
-  let items = Array.from(section.querySelectorAll('[componentkey*="entity-collection-item"]'));
+  let items = Array.from(section.querySelectorAll(DETAIL.COLLECTION_ITEM));
   if (items.length === 0) {
-    items = Array.from(section.querySelectorAll('a[href*="/school/"]')).map(a => a.closest('li, div') || a);
+    items = Array.from(section.querySelectorAll(DETAIL.SCHOOL_LINK)).map(a => a.closest('li, div') || a);
   }
 
   items.forEach(item => {
@@ -335,7 +335,7 @@ function scrapeEducation() {
     edu.school = clean(prominentText(item));
 
     const ps = Array.from(item.querySelectorAll('p'));
-    const schoolEl = ps.find(p => p.className.includes(PROMINENT));
+    const schoolEl = ps.find(p => p.className.includes(DETAIL.PROMINENT_CLASS));
 
     for (const p of ps) {
       if (p === schoolEl) continue;
@@ -365,13 +365,13 @@ function scrapeEducation() {
 // ---------------------------------------------------------------------------
 
 function scrapeSkills() {
-  const section = findSection('Skills', 'Skills');
+  const section = findSection('Skills', DETAIL.SECTION_SKILLS);
   if (!section) return [];
 
   const skills = [];
   const seen = new Set();
   const items = section.querySelectorAll(
-    '[componentkey*="entity-collection-item"], li'
+    `${DETAIL.COLLECTION_ITEM}, li`
   );
 
   items.forEach(item => {
@@ -386,13 +386,13 @@ function scrapeSkills() {
 }
 
 function scrapeLanguages() {
-  const section = findSection('Languages', 'Languages');
+  const section = findSection('Languages', DETAIL.SECTION_LANGUAGES);
   if (!section) return [];
 
   const languages = [];
   const seen = new Set();
   const items = section.querySelectorAll(
-    '[componentkey*="entity-collection-item"], li'
+    `${DETAIL.COLLECTION_ITEM}, li`
   );
 
   items.forEach(item => {
@@ -420,7 +420,7 @@ function scrapeLanguages() {
 function scrapeFromMetadata() {
   const data = {};
 
-  const scripts = document.querySelectorAll('script[type="application/ld+json"]');
+  const scripts = document.querySelectorAll(DETAIL.JSON_LD);
   for (const script of scripts) {
     try {
       const json = JSON.parse(script.textContent);
@@ -440,7 +440,7 @@ function scrapeFromMetadata() {
     }
   }
 
-  const ogTitle = document.querySelector('meta[property="og:title"]')?.content;
+  const ogTitle = document.querySelector(DETAIL.OG_TITLE)?.content;
   if (ogTitle) {
     const parts = ogTitle.split(' | ')[0].trim().split(' ');
     data.firstName = parts[0] || '';
@@ -510,21 +510,21 @@ export async function prepareProfilePage() {
     //
     // IMPORTANT: scope this to the sections we actually scrape. The profile's
     // "Activity" feed (loaded once we scroll to the bottom) renders its post
-    // previews with the SAME `expandable-text-button` testid, but there the
+    // previews with the SAME expandable-text-button testid, but there the
     // "…more" control is a link to the post's permalink — clicking it navigates
     // the tab to linkedin.com/feed/update/... and aborts the scrape. So we only
     // click buttons inside the known content sections, never document-wide, and
     // skip any expander that sits inside a link (it can only navigate).
     const contentSections = [
-      findSection('About', 'About'),
-      findSection('Experience', 'ExperienceTopLevelSection') || findSection('Experience'),
-      findSection('Education', 'Education'),
-      findSection('Skills', 'Skills'),
-      findSection('Languages', 'Languages'),
+      findSection('About', DETAIL.SECTION_ABOUT),
+      findSection('Experience', DETAIL.SECTION_EXPERIENCE) || findSection('Experience'),
+      findSection('Education', DETAIL.SECTION_EDUCATION),
+      findSection('Skills', DETAIL.SECTION_SKILLS),
+      findSection('Languages', DETAIL.SECTION_LANGUAGES),
     ].filter(Boolean);
 
     for (const section of contentSections) {
-      const moreButtons = section.querySelectorAll('[data-testid="expandable-text-button"]');
+      const moreButtons = section.querySelectorAll(DETAIL.EXPANDABLE_BTN);
       for (const btn of moreButtons) {
         if (btn.closest('a[href]')) continue;
         try {
@@ -546,14 +546,19 @@ export async function prepareProfilePage() {
 // ---------------------------------------------------------------------------
 
 /**
- * Find a profile section by its visible <h2> heading, with a `componentkey`
- * fallback. Returns the enclosing <section> (or the heading's parent).
- * @param {string} heading   visible heading text, e.g. "Experience"
- * @param {string} [keyPart] substring of the section's componentkey
+ * Find a profile section by a full CSS selector (preferred) or its visible <h2>
+ * heading text. The selectorOrKey can be a full selector string (e.g.
+ * DETAIL.SECTION_EXPERIENCE) or a bare componentkey fragment for legacy callers.
+ * @param {string} heading     visible heading text, e.g. "Experience"
+ * @param {string} [selectorOrKey] full CSS selector or bare componentkey fragment
  */
-function findSection(heading, keyPart) {
-  if (keyPart) {
-    const byKey = document.querySelector(`[componentkey*="${keyPart}"]`);
+function findSection(heading, selectorOrKey) {
+  if (selectorOrKey) {
+    // Accept either a full CSS selector or a bare componentkey fragment.
+    const sel = selectorOrKey.startsWith('[')
+      ? selectorOrKey
+      : `[componentkey*="${selectorOrKey}"]`;
+    const byKey = document.querySelector(sel);
     const section = byKey?.closest('section') || byKey;
     if (section) return section;
   }
@@ -566,7 +571,7 @@ function findSection(heading, keyPart) {
 /** Text of the first "prominent" element inside `el` (name/title/company). */
 function prominentText(el) {
   if (!el) return '';
-  const node = el.classList?.contains(PROMINENT) ? el : el.querySelector(`.${PROMINENT}`);
+  const node = el.classList?.contains(DETAIL.PROMINENT_CLASS) ? el : el.querySelector(`.${DETAIL.PROMINENT_CLASS}`);
   return node ? clean(node.textContent) : '';
 }
 
@@ -587,7 +592,7 @@ function hasDate(text) {
 
 /** First expandable description text inside an element, cleaned. */
 function descriptionOf(el) {
-  const box = el.querySelector('[data-testid="expandable-text-box"]');
+  const box = el.querySelector(DETAIL.EXPANDABLE_TEXT);
   if (!box) return '';
   return clean(box.textContent).replace(/…\s*more$/i, '').trim();
 }

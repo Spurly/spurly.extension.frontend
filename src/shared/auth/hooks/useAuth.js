@@ -12,8 +12,12 @@ import {
   setUser,
   clearUser,
   logout as apiLogout,
-  getLinkedInAuthUrl,
-  exchangeLinkedInCode,
+  login as apiLogin,
+  register as apiRegister,
+  requestSignupOtp as apiRequestSignupOtp,
+  verifySignupOtp as apiVerifySignupOtp,
+  requestPasswordReset as apiRequestPasswordReset,
+  resetPassword as apiResetPassword,
   getCurrentUser,
 } from "../gateways/auth-api";
 import { STORAGE_KEYS } from "shared/constants/storageKeys";
@@ -67,12 +71,15 @@ export function AuthProvider({ children }) {
   }, []);
 
   /**
-   * Handle LinkedIn OAuth callback
+   * Login with email and password.
+   * The gateway persists the token/user to chrome.storage.local; we mirror
+   * them into React state so ProtectedRoute swaps in the app and useSessions
+   * hydrates from the backend once isAuthenticated flips true.
    */
-  const handleLinkedInCallback = async (code) => {
+  const login = async ({ email, password }) => {
     try {
       setError(null);
-      const response = await exchangeLinkedInCode(code);
+      const response = await apiLogin({ email, password });
 
       if (response.success && response.data) {
         setTokenState(response.data.token);
@@ -89,28 +96,31 @@ export function AuthProvider({ children }) {
   };
 
   /**
-   * Login directly with an already-minted JWT and user object.
+   * Register a new account with email and password, then sign in.
    *
-   * Used when the OAuth flow lands on the backend (GET /api/auth/linkedin/callback),
-   * the backend exchanges the code itself, and the success page hands the token
-   * back to the extension via window.postMessage. No code-exchange round trip
-   * needed on the frontend.
+   * The /register response returns a slim user object ({ _id, name, email }),
+   * so we refresh from /auth/me afterward to hydrate the full profile.
    */
-  const loginWithToken = async ({ token: nextToken, user: nextUser }) => {
+  const register = async ({ name, email, password, confirmPassword }) => {
     try {
       setError(null);
-      if (!nextToken || !nextUser) {
-        throw new Error("Missing token or user");
+      const response = await apiRegister({ name, email, password, confirmPassword });
+
+      if (response.success && response.data) {
+        setTokenState(response.data.token);
+        setUserState(response.data.user);
+        setIsAuthenticated(true);
+
+        // Best-effort: pull the full user profile now that we're authenticated.
+        // Failure here must not block a successful signup.
+        refreshUser().catch((err) => {
+          console.error("[Auth] Failed to refresh user after register:", err);
+        });
+
+        return response.data;
       }
-      // Persist to chrome.storage.local
-      await setToken(nextToken);
-      await setUser(nextUser);
-      // Update React state — useSessions watches isAuthenticated and will
-      // hydrate from the backend when it flips true.
-      setTokenState(nextToken);
-      setUserState(nextUser);
-      setIsAuthenticated(true);
-      return { token: nextToken, user: nextUser };
+
+      throw new Error(response.message || "Registration failed");
     } catch (err) {
       setError(err.message);
       throw err;
@@ -118,19 +128,98 @@ export function AuthProvider({ children }) {
   };
 
   /**
-   * Start LinkedIn OAuth flow
+   * Step 1 of OTP signup: request an email verification code.
+   * No account is created yet; the user must verify the code next.
    */
-  const startLinkedInLogin = async () => {
+  const requestSignupOtp = async ({ name, email, password, confirmPassword, referralCode }) => {
     try {
       setError(null);
-      const response = await getLinkedInAuthUrl();
+      const response = await apiRequestSignupOtp({
+        name,
+        email,
+        password,
+        confirmPassword,
+        referralCode,
+      });
 
-      if (response.data?.redirectUrl) {
-        // Open LinkedIn auth URL in a new window
-        return response.data.redirectUrl;
+      if (response.success) {
+        return response.data;
       }
 
-      throw new Error("Failed to get LinkedIn auth URL");
+      throw new Error(response.message || "Could not send verification code");
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    }
+  };
+
+  /**
+   * Step 2 of OTP signup: verify the code, create the account, and sign in.
+   * The verify response returns a slim user object, so we refresh from
+   * /auth/me afterward to hydrate the full profile.
+   */
+  const verifySignupOtp = async ({ email, code }) => {
+    try {
+      setError(null);
+      const response = await apiVerifySignupOtp({ email, code });
+
+      if (response.success && response.data) {
+        setTokenState(response.data.token);
+        setUserState(response.data.user);
+        setIsAuthenticated(true);
+
+        refreshUser().catch((err) => {
+          console.error("[Auth] Failed to refresh user after signup:", err);
+        });
+
+        return response.data;
+      }
+
+      throw new Error(response.message || "Could not verify code");
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    }
+  };
+
+  /**
+   * Request a password reset code for an email.
+   * The backend always responds generically (no account-existence leak), so we
+   * just surface the success/failure of the request itself.
+   */
+  const requestPasswordReset = async ({ email }) => {
+    try {
+      setError(null);
+      return await apiRequestPasswordReset({ email });
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    }
+  };
+
+  /**
+   * Reset the password with the emailed code, then sign in.
+   * The /reset-password response returns a slim user object, so we refresh
+   * from /auth/me afterward to hydrate the full profile.
+   */
+  const resetPassword = async ({ email, code, password, confirmPassword }) => {
+    try {
+      setError(null);
+      const response = await apiResetPassword({ email, code, password, confirmPassword });
+
+      if (response.success && response.data) {
+        setTokenState(response.data.token);
+        setUserState(response.data.user);
+        setIsAuthenticated(true);
+
+        refreshUser().catch((err) => {
+          console.error("[Auth] Failed to refresh user after reset:", err);
+        });
+
+        return response.data;
+      }
+
+      throw new Error(response.message || "Could not reset password");
     } catch (err) {
       setError(err.message);
       throw err;
@@ -201,9 +290,12 @@ export function AuthProvider({ children }) {
     error,
 
     // Actions
-    startLinkedInLogin,
-    handleLinkedInCallback,
-    loginWithToken,
+    login,
+    register,
+    requestSignupOtp,
+    verifySignupOtp,
+    requestPasswordReset,
+    resetPassword,
     handleLogout,
     refreshUser,
   };
@@ -214,7 +306,7 @@ export function AuthProvider({ children }) {
 /**
  * useAuth hook - Use this in any component to access auth state and actions
  * @example
- * const { user, isAuthenticated, startLinkedInLogin } = useAuth();
+ * const { user, isAuthenticated, login, register } = useAuth();
  */
 export function useAuth() {
   const context = useContext(AuthContext);

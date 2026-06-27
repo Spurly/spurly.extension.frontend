@@ -12,6 +12,7 @@ import React, { useState, useEffect } from "react";
 import Header from "core/components/Header/Header.jsx";
 import Footer from "core/components/Footer/Footer.jsx";
 import Toast from "core/components/Toast/Toast.jsx";
+import ReferralWidget from "shared/features/referrals/components/ReferralWidget.jsx";
 import ExploreTab from "./tabs/ExploreTab.jsx";
 import ReachOutTab from "./tabs/ReachOutTab.jsx";
 import ConnectTab from "./tabs/ConnectTab.jsx";
@@ -135,6 +136,8 @@ export default function Popup() {
       />
 
       <Toast toasts={toasts} />
+
+      <ReferralWidget onToast={onToast} />
     </div>
   );
 }

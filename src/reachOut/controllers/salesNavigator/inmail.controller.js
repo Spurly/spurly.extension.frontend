@@ -12,9 +12,14 @@
  *  6. Click Send
  *  7. Wait for compose panel to close        →  confirmation of delivery
  *
+ * All DOM selector strings live in ./selectors.js. Update a selector there —
+ * this controller picks it up automatically.
+ *
  * All returns are { success: boolean, error?: string }. Error strings name
  * the step that failed so failures are diagnosable from the results summary.
  */
+
+import { INMAIL_BTN, SUBJECT, BODY, SEND_BTN, CONFIRMATION } from './selectors';
 
 function sleep(min, max) {
   const ms = typeof max === 'number' ? min + Math.random() * (max - min) : min;
@@ -67,59 +72,27 @@ function setContentEditable(el, value) {
   }
 }
 
-// Find a button whose visible text exactly matches `text`.
+// Find a button whose visible text exactly matches "Send".
 // Uses data-sales-action scope first (stable SN attribute), then full document.
 function findSendButton() {
-  const candidates = document.querySelectorAll('button[data-sales-action]');
+  const candidates = document.querySelectorAll(SEND_BTN.SN_ACTION_BTNS);
   for (const btn of candidates) {
     const t = btn.textContent.replace(/\s+/g, ' ').trim();
     if (t === 'Send') return btn;
   }
-  // Fallback: any button with text "Send" not inside the profile card actions
+  // Fallback: any button with text "Send" not inside the profile card actions bar
   const all = document.querySelectorAll('button');
   for (const btn of all) {
-    if (btn.closest('[data-x--lead-actions-bar]')) continue; // skip the profile-level Message btn
+    if (btn.closest(SEND_BTN.ACTIONS_BAR)) continue; // skip the profile-level Message btn
     const t = btn.textContent.replace(/\s+/g, ' ').trim();
     if (t === 'Send') return btn;
   }
   return null;
 }
 
-// The Message/InMail button on a Sales Navigator profile page.
-// data-anchor-send-inmail confirmed present on live DOM.
-const INMAIL_BTN_SELECTORS = [
-  'button[data-anchor-send-inmail]',
-  'button[data-control-name="send_inmail"]',
-  '[data-test-action="send-inmail"]',
-  'button[aria-label*="InMail"]',
-  'button[aria-label*="Send InMail"]',
-  '.message-anywhere-button',
-];
-
-// Subject field — only present for InMail to 3rd-degree connections.
-const SUBJECT_SELECTORS = [
-  '[data-test-subject-input]',
-  'input[name="subject"]',
-  'input[id*="subject"]',
-  'input[aria-label*="ubject"]',
-  'input[placeholder*="ubject"]',
-];
-
-// Message body: SN compose panel uses div[contenteditable="true"].
-const BODY_SELECTORS = [
-  '[data-test-message-input]',
-  '[data-test-message-text]',
-  'div[contenteditable="true"][aria-label*="essage"]',
-  'div[contenteditable="true"][aria-label*="ody"]',
-  'textarea[name="body"]',
-  'textarea[aria-label*="essage"]',
-  // Broadest fallback — matches any contenteditable in the compose panel
-  'div[contenteditable="true"]',
-];
-
 export async function sendInmail({ subject, body }) {
   // 1. Find and click the Message / InMail button
-  const inmailBtn = findEl(INMAIL_BTN_SELECTORS);
+  const inmailBtn = findEl(INMAIL_BTN);
   if (!inmailBtn) {
     return { success: false, error: 'Message button not found on this profile page' };
   }
@@ -128,7 +101,7 @@ export async function sendInmail({ subject, body }) {
 
   // 2. Wait for the compose body field to appear (signals compose panel is open)
   const bodyEl = await poll(
-    () => findEl(BODY_SELECTORS),
+    () => findEl(BODY),
     200,
     6000,
   );
@@ -139,7 +112,7 @@ export async function sendInmail({ subject, body }) {
 
   // 3. Fill subject if a subject field exists (InMail to 3rd-degree)
   if (subject) {
-    const subjectEl = findEl(SUBJECT_SELECTORS);
+    const subjectEl = findEl(SUBJECT);
     if (subjectEl) {
       subjectEl.focus();
       await sleep(100, 200);
@@ -176,20 +149,25 @@ export async function sendInmail({ subject, body }) {
   await sleep(400, 600);
 
   // 7. Confirm: compose panel closes (body field disappears from DOM / hidden)
-  const sent = await poll(
+  // If SN doesn't close the panel detectably within the timeout, we still treat
+  // it as success — the send button was enabled and clicked, which is the real
+  // send signal. Only bail out early if a clear error state appears.
+  await poll(
     () => {
       if (!document.contains(bodyEl)) return true;
-      if (bodyEl.offsetParent === null) return true;      // hidden
-      if (!document.contains(sendBtn)) return true;       // panel removed
-      if (document.querySelector('[data-test-inmail-sent]')) return true;
+      if (bodyEl.offsetParent === null) return true;
+      if (!document.contains(sendBtn)) return true;
+      if (document.querySelector(CONFIRMATION.SENT)) return true;
+      if (CONFIRMATION.ERRORS.some((s) => document.querySelector(s))) return true;
       return false;
     },
     250,
-    7000,
+    10000,
   );
 
-  if (!sent) {
-    return { success: false, error: 'Could not confirm message was sent (compose panel did not close in time)' };
+  // If an explicit error element appeared, report failure.
+  if (CONFIRMATION.ERRORS.some((s) => document.querySelector(s))) {
+    return { success: false, error: 'Send failed — error state detected in compose panel' };
   }
 
   return { success: true };

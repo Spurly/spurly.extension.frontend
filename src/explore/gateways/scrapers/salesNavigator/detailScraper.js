@@ -5,8 +5,12 @@
  * based). This is a verbatim port of the original working profileScraper — do
  * not change its behavior. The LinkedIn equivalent lives in
  * ../linkedin/detailScraper.js.
+ *
+ * All DOM selector strings live in ./selectors.js (DETAIL.*). Update a selector
+ * there — both scrapers pick it up automatically.
  */
 
+import { DETAIL, SELECTORS } from './selectors';
 import {
   createEmptyProfile,
   EXPERIENCE_SCHEMA,
@@ -37,9 +41,9 @@ export function scrapeProfileData(profileUrl) {
     pageUrl: window.location.href,
     totalSections: allSections.length,
     sectionNames: sectionNames,
-    hasCurrentRole: !!document.querySelector('[data-sn-view-name="lead-current-role"]'),
-    hasContactInfo: !!document.querySelector('[data-sn-view-name="lead-contact-info"]'),
-    hasAbout: !!document.querySelector('[data-sn-view-name="feature-about-lead"]'),
+    hasCurrentRole: !!document.querySelector(DETAIL.CURRENT_ROLE),
+    hasContactInfo: !!document.querySelector(DETAIL.CONTACT_SECTION),
+    hasAbout: !!document.querySelector(DETAIL.ABOUT_SECTION),
     bodyTextLength: document.body?.textContent?.length || 0,
     h1Count: document.querySelectorAll('h1').length,
     h1Texts: Array.from(document.querySelectorAll('h1')).map(h => h.textContent.trim().substring(0, 50)),
@@ -121,7 +125,7 @@ export function scrapeProfileData(profileUrl) {
   profile.scrapingStatus = errors.length === 0 ? 'success' : 'partial';
 
   // Add debug info about what we found
-  const contactSection = document.querySelector('[data-sn-view-name="lead-contact-info"]');
+  const contactSection = document.querySelector(DETAIL.CONTACT_SECTION);
   if (contactSection) {
     const allLinks = contactSection.querySelectorAll('a[href]');
     profile._debugInfo = profile._debugInfo || {};
@@ -148,11 +152,11 @@ export function scrapeProfileData(profileUrl) {
  * LinkedIn embeds profile data in script tags
  */
 function extractFromEmbeddedJSON() {
-  const data = { ...PROFILE_SCHEMA };
+  const data = {};
 
   try {
     // Look for embedded JSON in script tags
-    const scripts = document.querySelectorAll('script[type="application/ld+json"]');
+    const scripts = document.querySelectorAll(DETAIL.JSON_LD);
 
     for (const script of scripts) {
       try {
@@ -180,7 +184,7 @@ function extractFromEmbeddedJSON() {
     }
 
     // Also try meta tags
-    const nameEl = document.querySelector('meta[property="og:title"]');
+    const nameEl = document.querySelector(DETAIL.OG_TITLE);
     if (nameEl?.content) {
       const nameParts = nameEl.content.split(' | ')[0].trim().split(' ');
       if (nameParts.length > 0) {
@@ -189,7 +193,7 @@ function extractFromEmbeddedJSON() {
       }
     }
 
-    const descriptionEl = document.querySelector('meta[property="og:description"]');
+    const descriptionEl = document.querySelector(DETAIL.OG_DESCRIPTION);
     if (descriptionEl?.content) {
       data.headline = descriptionEl.content;
     }
@@ -217,10 +221,10 @@ function scrapeBasicInfo() {
 
   // Name — Sales Navigator uses data-x--lead--name or data-anonymize="person-name"
   const nameSelectors = [
-    'h1',
-    '[data-x--lead--name]',
-    'h1[data-anonymize="person-name"]',
-    '[data-anonymize="person-name"]',
+    DETAIL.NAME_H1_GENERIC,
+    DETAIL.NAME_SN,
+    DETAIL.NAME_H1,
+    DETAIL.NAME_ANONYMIZE,
   ];
 
   let nameEl = findElement(nameSelectors);
@@ -230,8 +234,8 @@ function scrapeBasicInfo() {
     console.log('[Scraper] Skipping page title h1, looking for actual profile name...');
     nameEl = null;
     // Try more specific selectors
-    const profileNameEl = document.querySelector('[data-x--lead--name]') ||
-                         document.querySelector('h1[data-anonymize="person-name"]');
+    const profileNameEl = document.querySelector(DETAIL.NAME_SN) ||
+                         document.querySelector(DETAIL.NAME_H1);
     if (profileNameEl) {
       nameEl = profileNameEl;
     }
@@ -251,10 +255,10 @@ function scrapeBasicInfo() {
   }
 
   // Headline — scope to top card section
-  const topCard = document.querySelector('[data-sn-view-name="feature-lead-top-card"]');
+  const topCard = document.querySelector(DETAIL.TOPCARD);
 
   if (topCard) {
-    const headlineEl = topCard.querySelector('[data-anonymize="headline"]');
+    const headlineEl = topCard.querySelector(DETAIL.HEADLINE);
     if (headlineEl) {
       const headlineText = headlineEl.textContent.trim();
       if (headlineText && !headlineText.includes('Lead Page') && headlineText.length < 200) {
@@ -263,7 +267,7 @@ function scrapeBasicInfo() {
     }
   } else {
     // Fallback: any data-anonymize="headline"
-    const headlineEl = document.querySelector('[data-anonymize="headline"]');
+    const headlineEl = document.querySelector(DETAIL.HEADLINE);
     if (headlineEl) {
       info.headline = headlineEl.textContent.trim();
     }
@@ -272,8 +276,8 @@ function scrapeBasicInfo() {
 
   // About section
   const aboutSelectors = [
-    '[data-anonymize="person-blurb"]',
-    '#about-section [data-anonymize="person-blurb"]',
+    DETAIL.ABOUT_TEXT,
+    `#about-section ${DETAIL.ABOUT_TEXT}`,
   ];
 
   const aboutEl = findElement(aboutSelectors);
@@ -299,10 +303,10 @@ function scrapeContactInfo() {
   console.log('[Scraper] Looking for contact information...');
 
   // Location — scope to top card section
-  const topCard = document.querySelector('[data-sn-view-name="feature-lead-top-card"]');
+  const topCard = document.querySelector(DETAIL.TOPCARD);
   if (topCard) {
     // Look at all small text divs within top card
-    const smallDivs = topCard.querySelectorAll('div[class*="_sizeSmall"]');
+    const smallDivs = topCard.querySelectorAll(DETAIL.TOPCARD_SMALL_DIVS);
     for (const div of smallDivs) {
       const text = div.textContent.trim();
       // Location patterns: "Area", "City", country names, etc.
@@ -323,21 +327,21 @@ function scrapeContactInfo() {
   // These work both in the contact info section and the modal
 
   // Phone — data-anonymize="phone" or tel: link
-  const phoneEl = document.querySelector('[data-anonymize="phone"]') ||
-                  document.querySelector('a[href^="tel:"]');
+  const phoneEl = document.querySelector(DETAIL.PHONE) ||
+                  document.querySelector(DETAIL.PHONE_LINK);
   if (phoneEl) {
     info.phone = (phoneEl.textContent.trim() || phoneEl.href?.replace('tel:', '') || '').trim();
   }
 
   // Email — data-anonymize="email" or mailto: link
-  const emailEl = document.querySelector('[data-anonymize="email"]') ||
-                  document.querySelector('a[href^="mailto:"]');
+  const emailEl = document.querySelector(DETAIL.EMAIL) ||
+                  document.querySelector(DETAIL.EMAIL_LINK);
   if (emailEl) {
     info.email = (emailEl.textContent.trim() || emailEl.href?.replace('mailto:', '') || '').trim();
   }
 
   // Website — look in contact info section for external links (non-tel:, non-LinkedIn, non-Bing)
-  const contactSection = document.querySelector('[data-sn-view-name="lead-contact-info"]');
+  const contactSection = document.querySelector(DETAIL.CONTACT_SECTION);
   if (contactSection) {
     // Look at the address/list which contains the contact links
     const addressEl = contactSection.querySelector('address') || contactSection;
@@ -364,7 +368,7 @@ function scrapeContactInfo() {
 
   // Last resort: data-anonymize="url" anywhere on page
   if (!info.website) {
-    const urlEl = document.querySelector('[data-anonymize="url"]');
+    const urlEl = document.querySelector(DETAIL.URL);
     if (urlEl) {
       info.website = urlEl.getAttribute('href') || urlEl.href || urlEl.textContent.trim() || '';
     }
@@ -385,7 +389,7 @@ function scrapeProfessionalStats() {
   };
 
   // Connection count — find divs that have direct text like "500+ connections"
-  const topCard = document.querySelector('[data-sn-view-name="feature-lead-top-card"]');
+  const topCard = document.querySelector(DETAIL.TOPCARD);
 
   if (topCard) {
     // Find ALL divs in topCard
@@ -416,24 +420,6 @@ function scrapeProfessionalStats() {
     }
   }
 
-  // Followers - similar approach
-  let shortestFollowerText = null;
-  for (const div of allDivs) {
-    const text = div.textContent?.trim() || '';
-    if (text.length < 50 && /\d+\+?\s*followers?/i.test(text)) {
-      if (!shortestFollowerText || text.length < shortestFollowerText.length) {
-        shortestFollowerText = text;
-      }
-    }
-  }
-
-  if (shortestFollowerText) {
-    const match = shortestFollowerText.match(/(\d+(?:,\d+)*)\+?\s*followers?/i);
-    if (match) {
-      stats.followerCount = parseInt(match[1].replace(/,/g, ''), 10) || 0;
-    }
-  }
-
   console.log('[Scraper] Connections:', stats.connectionCount, 'Followers:', stats.followerCount);
   return stats;
 }
@@ -447,8 +433,8 @@ function scrapeExperience() {
   const seenTitles = new Set(); // Avoid duplicates
 
   // Try the full experience section first
-  const fullExpSection = document.querySelector('[data-sn-view-name="feature-lead-experience"]');
-  const currentRoleSection = document.querySelector('[data-sn-view-name="lead-current-role"]');
+  const fullExpSection = document.querySelector(DETAIL.EXPERIENCE_SECTION);
+  const currentRoleSection = document.querySelector(DETAIL.CURRENT_ROLE);
 
   // Use full experience if available, otherwise current roles
   const sections = [fullExpSection, currentRoleSection].filter(Boolean);
@@ -461,17 +447,17 @@ function scrapeExperience() {
       const exp = { ...EXPERIENCE_SCHEMA };
 
       // Job title — data-anonymize="job-title"
-      const titleEl = item.querySelector('[data-anonymize="job-title"]');
+      const titleEl = item.querySelector(DETAIL.JOB_TITLE);
       if (titleEl) {
         exp.title = titleEl.textContent.trim();
       }
 
       // Company — data-anonymize="company-name"
-      const companyEl = item.querySelector('[data-anonymize="company-name"]');
+      const companyEl = item.querySelector(DETAIL.COMPANY_NAME);
       if (companyEl) {
         exp.company = companyEl.textContent.trim();
         // Get company URL from link href
-        const companyLink = item.querySelector('a[href*="/company/"]');
+        const companyLink = item.querySelector(DETAIL.COMPANY_LINK);
         exp.companyUrl = companyLink?.href || '';
       }
 
@@ -501,7 +487,7 @@ function scrapeExperience() {
   // Also extract "Also worked at" companies (if visible)
   const alsoWorkedSection = currentRoleSection?.querySelector('p');
   if (alsoWorkedSection && alsoWorkedSection.textContent.includes('Also worked at')) {
-    const companyLinks = alsoWorkedSection.querySelectorAll('a[data-anonymize="company-name"]');
+    const companyLinks = alsoWorkedSection.querySelectorAll(SELECTORS.COMPANY);
     companyLinks.forEach(link => {
       const company = link.textContent.trim();
       const key = `|${company}`;
@@ -527,41 +513,22 @@ function scrapeExperience() {
 function scrapeEducation() {
   const education = [];
 
-  const eduSelectors = [
-    '[data-test-id="education-section"] li',
-    '#education-section li',
-    '[id*="education"] [role="listitem"]',
-  ];
-
-  const eduItems = findAllElements(eduSelectors);
+  const eduItems = findAllElements(DETAIL.EDUCATION_ITEMS);
 
   eduItems.forEach(item => {
     const edu = { ...EDUCATION_SCHEMA };
 
     // School name
-    edu.school = findTextContent(item, [
-      'span[data-test-id*="school"]',
-      'a[data-test-id*="school"]',
-      '.text-heading-small',
-    ]);
+    edu.school = findTextContent(item, DETAIL.EDUCATION_SCHOOL);
 
     // Degree
-    edu.degree = findTextContent(item, [
-      'span[data-test-id*="degree"]',
-      'span.text-body-medium',
-    ]);
+    edu.degree = findTextContent(item, DETAIL.EDUCATION_DEGREE);
 
     // Field of study
-    edu.fieldOfStudy = findTextContent(item, [
-      'span[data-test-id*="field"]',
-      'span:nth-of-type(2)',
-    ]);
+    edu.fieldOfStudy = findTextContent(item, DETAIL.EDUCATION_FIELD);
 
     // Years
-    const yearsText = findTextContent(item, [
-      'span[data-test-id*="date"]',
-      'span.text-body-small',
-    ]);
+    const yearsText = findTextContent(item, DETAIL.EDUCATION_DATE);
 
     if (yearsText) {
       const [start, end] = yearsText.split('–').map(d => d.trim());
@@ -583,29 +550,16 @@ function scrapeEducation() {
 function scrapeSkills() {
   const skills = [];
 
-  const skillSelectors = [
-    '[data-test-id="skills-section"] li',
-    '#skills-section li',
-    '[id*="skills"] [role="listitem"]',
-  ];
-
-  const skillItems = findAllElements(skillSelectors);
+  const skillItems = findAllElements(DETAIL.SKILLS_ITEMS);
 
   skillItems.forEach(item => {
     const skill = { ...SKILL_SCHEMA };
 
     // Skill name
-    skill.name = findTextContent(item, [
-      'span[data-test-id*="skill-name"]',
-      'span.text-heading-small',
-      'span.t-16',
-    ]);
+    skill.name = findTextContent(item, DETAIL.SKILL_NAME);
 
     // Endorsement count
-    const endorsementText = findTextContent(item, [
-      'span[data-test-id*="endorsement"]',
-      'span.text-body-small',
-    ]);
+    const endorsementText = findTextContent(item, DETAIL.SKILL_ENDORSEMENT);
 
     if (endorsementText) {
       const match = endorsementText.match(/(\d+)/);
@@ -626,29 +580,16 @@ function scrapeSkills() {
 function scrapeLanguages() {
   const languages = [];
 
-  const langSelectors = [
-    '[data-test-id="languages-section"] li',
-    '#languages-section li',
-    '[id*="languages"] [role="listitem"]',
-  ];
-
-  const langItems = findAllElements(langSelectors);
+  const langItems = findAllElements(DETAIL.LANGUAGES_ITEMS);
 
   langItems.forEach(item => {
     const lang = { ...LANGUAGE_SCHEMA };
 
     // Language name
-    lang.name = findTextContent(item, [
-      'span[data-test-id*="name"]',
-      'span.text-heading-small',
-      'span.t-16',
-    ]);
+    lang.name = findTextContent(item, DETAIL.LANGUAGE_NAME);
 
     // Proficiency
-    lang.proficiency = findTextContent(item, [
-      'span[data-test-id*="proficiency"]',
-      'span.text-body-small',
-    ]);
+    lang.proficiency = findTextContent(item, DETAIL.LANGUAGE_PROFICIENCY);
 
     if (lang.name) {
       languages.push(lang);
@@ -765,7 +706,7 @@ export async function prepareProfilePage() {
 async function openContactInfoModal() {
   try {
     // Find the "Show all" button in contact info section
-    const contactSection = document.querySelector('[data-sn-view-name="lead-contact-info"]');
+    const contactSection = document.querySelector(DETAIL.CONTACT_SECTION);
     if (!contactSection) return;
 
     const buttons = contactSection.querySelectorAll('button');
@@ -794,7 +735,7 @@ async function openContactInfoModal() {
  */
 async function expandAboutSection() {
   try {
-    const aboutSection = document.querySelector('[data-sn-view-name="feature-about-lead"]');
+    const aboutSection = document.querySelector(DETAIL.ABOUT_SECTION);
     if (!aboutSection) return;
 
     const buttons = aboutSection.querySelectorAll('button');

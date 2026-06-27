@@ -36,7 +36,7 @@ import {
 } from 'sessions/controllers/session.controller';
 import { batchSaveProfiles, batchUpdateProfiles, getSessionProfiles } from '../gateways/profile-api.gateway';
 import { useCredits } from 'shared/features/credits/hooks/useCredits';
-import { calculateCreditsNeeded, hasEnoughCredits } from 'shared/features/credits/gateways/credits-api.js';
+import { calculateCreditsNeeded, hasEnoughCredits, getActionCost } from 'shared/features/credits/gateways/credits-api.js';
 
 /**
  * The detail scraper emits `firstName`/`lastName` and a nested
@@ -106,6 +106,13 @@ export function useProfileCapture(activeSession, { onAutoSave, onRefreshSessions
   const saveRef = useRef(null);
   const onAutoSaveRef = useRef(onAutoSave);
   const onRefreshSessionsRef = useRef(onRefreshSessions);
+
+  // Holds the in-flight save promise so concurrent save triggers (e.g. the
+  // manual stop() timer and the CAPTURE_COMPLETE listener both firing on a
+  // single Stop click) collapse into one batch POST instead of racing — the
+  // second call would otherwise re-send the same buffer before it's cleared
+  // and the backend rejects it with a duplicate-key error.
+  const saveInFlightRef = useRef(null);
 
   // Used to ignore stale async results when the session changes mid-flight.
   const sessionRef = useRef(sessionId);
@@ -245,7 +252,7 @@ export function useProfileCapture(activeSession, { onAutoSave, onRefreshSessions
   // Track estimated credits that would be used (for display only)
   // NOTE: Actual credit deduction happens on backend AFTER save succeeds
   useEffect(() => {
-    const estimatedCreditsNeeded = buffer.length * 0.5;
+    const estimatedCreditsNeeded = buffer.length * getActionCost('PROFILE_CARD');
     setCreditsUsed(estimatedCreditsNeeded);
 
     // Auto-stop and auto-save capture if estimated credits would exceed balance
@@ -541,6 +548,10 @@ export function useProfileCapture(activeSession, { onAutoSave, onRefreshSessions
    * If user confirms in the modal, executes the actual save
    */
   const saveWithCreditsCheck = useCallback(async () => {
+    // Collapse concurrent save triggers into the single in-flight request so
+    // the same buffer isn't POSTed twice (duplicate-key error on the backend).
+    if (saveInFlightRef.current) return saveInFlightRef.current;
+
     const sid = sessionRef.current;
     if (!sid) return { success: false, error: 'No active session' };
 
@@ -573,15 +584,21 @@ export function useProfileCapture(activeSession, { onAutoSave, onRefreshSessions
       return { success: false, error: 'Insufficient credits' };
     }
 
-    // Save directly — backend handles credit deduction atomically
-    try {
+    // Save directly — backend handles credit deduction atomically.
+    // Publish the in-flight promise synchronously (before the first await)
+    // so any save triggered while this one is running reuses it.
+    const run = (async () => {
       const result = await save();
       if (result.success) {
         setTimeout(() => refreshBalance(), 1000);
       }
       return result;
-    } catch (error) {
-      throw error;
+    })();
+    saveInFlightRef.current = run;
+    try {
+      return await run;
+    } finally {
+      saveInFlightRef.current = null;
     }
   }, [buffer, profiles, balance, save, optimisticDeduct, revertOptimisticDeduct, refreshBalance]);
 
@@ -612,8 +629,8 @@ export function useProfileCapture(activeSession, { onAutoSave, onRefreshSessions
       const targets = subset && subset.length ? subset : profiles;
       if (targets.length === 0) return;
 
-      // Calculate credits needed: 1 credit per profile detail capture
-      const creditsNeeded = targets.length * 1;
+      // Calculate credits needed per profile detail capture (DB-backed cost)
+      const creditsNeeded = targets.length * getActionCost('PROFILE_DETAILS');
 
       // Check if balance is loaded
       if (balance === null) {

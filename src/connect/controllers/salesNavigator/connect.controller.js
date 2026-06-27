@@ -10,8 +10,21 @@
  *  4. Click button.connect-cta-form__send  ← stable BEM class confirmed on real DOM
  *  5. Confirm modal closes
  *
+ * All DOM selector strings live in ./selectors.js. Update a selector there —
+ * this controller picks it up automatically.
+ *
  * Returns { success: boolean, error?: string }.
  */
+
+import {
+  CONNECT_BTN,
+  OVERFLOW_BTN,
+  DROPDOWN,
+  MODAL,
+  NOTE_TEXTAREA,
+  SEND_BTN,
+  CONFIRMATION,
+} from './selectors';
 
 function sleep(min, max) {
   const ms = typeof max === 'number' ? min + Math.random() * (max - min) : min;
@@ -65,53 +78,13 @@ function realClick(el) {
   el.click();
 }
 
-// Direct Connect button on the profile actions bar
-const CONNECT_BTN_SELECTORS = [
-  'button[data-anchor-connect]',
-  '[data-x--lead-actions-bar] button[aria-label*="onnect"]',
-  '[data-x--lead--profile-card-actions] button[aria-label*="onnect"]',
-];
-
-// Overflow (3-dot) menu trigger
-const OVERFLOW_BTN_SELECTORS = [
-  'button[data-x--lead-actions-bar-overflow-menu]',
-  'button[aria-label="Open actions overflow menu"]',
-  'button[aria-label*="overflow"]',
-  'button[aria-label="More actions"]',
-];
-
-// "Send invitation" modal container — confirmed: data-test-modal-container present
-const MODAL_SELECTORS = [
-  '[data-test-modal-container]',
-  '[data-test-connect-modal]',
-  '[role="dialog"][aria-labelledby*="connect"]',
-  '.artdeco-modal',
-];
-
-// Note textarea — confirmed from real DOM: id="connect-cta-form__invitation"
-const NOTE_TEXTAREA_SELECTORS = [
-  '#connect-cta-form__invitation',                   // confirmed stable ID
-  'textarea._textarea_1jm0zx',                       // confirmed class
-  '[data-test-modal-container] textarea',
-  '[data-sn-view-name="subpage-connect-modal"] textarea',
-  '[role="dialog"] textarea',
-  'textarea',
-];
-
-// Send button — confirmed BEM class: connect-cta-form__send
-const SEND_BTN_SELECTORS = [
-  'button.connect-cta-form__send',        // confirmed on real DOM
-  'button[data-test-connect-send]',
-  '[data-test-modal-container] button.button-primary-medium',
-];
-
 export async function sendConnect({ note }) {
   // 1. Try direct Connect button first
-  let connectBtn = findEl(CONNECT_BTN_SELECTORS);
+  let connectBtn = findEl(CONNECT_BTN);
 
   if (!connectBtn) {
     // 2. Open overflow (3-dot) menu and look for "Connect" item
-    const overflowBtn = findEl(OVERFLOW_BTN_SELECTORS);
+    const overflowBtn = findEl(OVERFLOW_BTN);
     if (!overflowBtn) {
       return { success: false, error: 'Connect button not found and overflow menu not available' };
     }
@@ -129,13 +102,13 @@ export async function sendConnect({ note }) {
       () => {
         if (dropdownId) {
           const el = document.getElementById(dropdownId);
-          // _visible_x5gf48 is the class LinkedIn adds when the menu is open
-          if (el && (el.classList.contains('_visible_x5gf48') || el.querySelectorAll('button').length > 0)) return el;
+          // DROPDOWN.VISIBLE_CLASS is the class LinkedIn adds when the menu is open
+          if (el && (el.classList.contains(DROPDOWN.VISIBLE_CLASS) || el.querySelectorAll('button').length > 0)) return el;
         }
         return (
-          document.querySelector('[role="menu"]') ||
-          document.querySelector('.artdeco-dropdown__content--is-open') ||
-          document.querySelector('._visible_x5gf48')
+          document.querySelector(DROPDOWN.MENU_ROLE) ||
+          document.querySelector(DROPDOWN.ARTDECO_OPEN) ||
+          document.querySelector(DROPDOWN.VISIBLE_SELECTOR)
         );
       },
       150,
@@ -145,8 +118,8 @@ export async function sendConnect({ note }) {
     const searchRoot = dropdown || document;
 
     // Confirmed selector: button._item_1xnv7i with text in div._text_1xnv7i
-    for (const btn of searchRoot.querySelectorAll('button._item_1xnv7i, button[tabindex="0"], li button')) {
-      const label = (btn.querySelector('._text_1xnv7i') || btn).textContent.replace(/\s+/g, ' ').trim();
+    for (const btn of searchRoot.querySelectorAll(DROPDOWN.MENU_ITEM_BTN)) {
+      const label = (btn.querySelector(DROPDOWN.MENU_ITEM_TEXT) || btn).textContent.replace(/\s+/g, ' ').trim();
       if (/^connect$/i.test(label)) {
         connectBtn = btn;
         break;
@@ -164,7 +137,7 @@ export async function sendConnect({ note }) {
 
   // 3. Wait for "Send invitation" modal
   const modal = await poll(
-    () => findEl(MODAL_SELECTORS),
+    () => findEl(MODAL),
     200,
     5000,
   );
@@ -178,7 +151,7 @@ export async function sendConnect({ note }) {
 
   // 4. Fill note if provided — textarea is directly visible in the modal
   if (note && note.trim()) {
-    const textarea = findEl(NOTE_TEXTAREA_SELECTORS);
+    const textarea = findEl(NOTE_TEXTAREA);
     if (textarea) {
       textarea.focus();
       await sleep(100, 200);
@@ -188,7 +161,7 @@ export async function sendConnect({ note }) {
   }
 
   // 5. Click "Send Invitation"
-  const sendBtn = findEl(SEND_BTN_SELECTORS);
+  const sendBtn = findEl(SEND_BTN);
   if (!sendBtn) {
     return { success: false, error: 'Send Invitation button not found (tried button.connect-cta-form__send)' };
   }
@@ -206,10 +179,10 @@ export async function sendConnect({ note }) {
   const confirmed = await poll(
     () => {
       // a) the specific Send-invitation modal is gone
-      const stillOpen = document.querySelector('[data-test-modal-container] .connect-cta-form__send');
+      const stillOpen = document.querySelector(CONFIRMATION.MODAL_STILL_OPEN);
       if (!stillOpen) return 'modal-closed';
       // b) success toast / aria-live announcement explicitly mentions an invitation
-      const liveRegion = document.querySelector('[aria-live="assertive"], [aria-live="polite"]');
+      const liveRegion = document.querySelector(CONFIRMATION.ARIA_LIVE);
       if (liveRegion && /invitation\s+(sent|to)/i.test(liveRegion.textContent)) return 'toast';
       return null;
     },

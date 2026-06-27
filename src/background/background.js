@@ -8,6 +8,28 @@
  */
 
 import { MESSAGE_TYPES } from "shared/constants/messages.js";
+import { deductActionCredit } from "shared/features/credits/gateways/credits-api.js";
+import { getDailyUsage } from "shared/features/usage/gateways/usage-api.js";
+
+// Deduct credits for a single successful action. Runs in the background worker
+// so the charge happens per action and survives the side panel being closed.
+//
+// Returns { success, limitReached } so callers can stop a session when the
+// user's daily plan limit is hit. A transient network failure is logged but
+// never blocks or reverses a send that already went through on LinkedIn.
+async function chargeForAction(feature) {
+  try {
+    const res = await deductActionCredit(feature, 1);
+    if (!res.success) {
+      console.error("[LinkedIn Capture] Credit deduction failed:", feature, res.message);
+      return { success: false, limitReached: res.limitReached === true };
+    }
+    return { success: true, limitReached: false };
+  } catch (err) {
+    console.error("[LinkedIn Capture] Credit deduction error:", feature, err);
+    return { success: false, limitReached: false };
+  }
+}
 
 // Allow the side panel to open when the toolbar icon is clicked.
 // Without this, chrome.sidePanel.open() silently fails in MV3.
@@ -325,6 +347,30 @@ async function runInmailSession(profiles, subject, body) {
 
   const results = [];
   let inmailTabId = null;
+  let inmailDailyLimitHit = false; // true only when stopped due to plan limit (not manual Stop)
+
+  // Session-level pre-flight: don't open a tab if already at the daily limit.
+  // localRemaining tracks how many sends are left so we can block BEFORE
+  // touching LinkedIn, not after. Falls back to Infinity if the usage fetch
+  // fails so a transient error never silently blocks the user.
+  let localMessagesRemaining = Infinity;
+  try {
+    const usageResult = await getDailyUsage();
+    if (usageResult.success) {
+      localMessagesRemaining = usageResult.data.remaining.sendMessages;
+      if (localMessagesRemaining <= 0) {
+        stopKeepAlive();
+        chrome.runtime.sendMessage({
+          action: MESSAGE_TYPES.INMAIL_COMPLETE,
+          results: [],
+          limitReached: true,
+        }).catch(() => {});
+        return;
+      }
+    }
+  } catch (_) {
+    // usage check failed — backend will enforce per-action
+  }
 
   try {
     const tab = await chrome.tabs.create({ url: profiles[0].profileUrl, active: false });
@@ -342,6 +388,15 @@ async function runInmailSession(profiles, subject, body) {
 
   for (let i = 0; i < profiles.length; i++) {
     if (inmailAborted) break;
+
+    // Per-profile pre-flight: block BEFORE touching LinkedIn so no extra
+    // message slips through when the limit is hit mid-session.
+    if (localMessagesRemaining <= 0) {
+      inmailAborted = true;
+      inmailDailyLimitHit = true;
+      break;
+    }
+
     const profile = profiles[i];
 
     try {
@@ -368,6 +423,18 @@ async function runInmailSession(profiles, subject, body) {
 
       results.push({ profileUrl: profile.profileUrl, name: profile.name || "", ...result });
 
+      // Charge per action, only when the message was actually sent.
+      // Decrement local counter immediately so the next iteration's pre-flight
+      // check is accurate without waiting for the backend round-trip.
+      if (result.success) {
+        localMessagesRemaining--;
+        const charge = await chargeForAction("SEND_MESSAGE");
+        if (charge.limitReached) {
+          inmailAborted = true;
+          inmailDailyLimitHit = true;
+        }
+      }
+
       chrome.runtime.sendMessage({
         action: MESSAGE_TYPES.INMAIL_PROGRESS,
         current: i + 1,
@@ -375,8 +442,10 @@ async function runInmailSession(profiles, subject, body) {
         results: [...results],
       }).catch(() => {});
 
+      if (inmailAborted) break;
+
       // Human-like gap between sends — longer than scraping to respect InMail limits
-      if (i < profiles.length - 1 && !inmailAborted) {
+      if (i < profiles.length - 1) {
         await randomDelayInmail(5000, 10000);
       }
     } catch (err) {
@@ -385,6 +454,8 @@ async function runInmailSession(profiles, subject, body) {
     }
   }
 
+  const inmailLimitReached = inmailDailyLimitHit;
+
   if (inmailTabId) chrome.tabs.remove(inmailTabId).catch(() => {});
   currentInmailTabId = null;
   stopKeepAlive();
@@ -392,6 +463,7 @@ async function runInmailSession(profiles, subject, body) {
   chrome.runtime.sendMessage({
     action: MESSAGE_TYPES.INMAIL_COMPLETE,
     results,
+    limitReached: inmailLimitReached,
   }).catch(() => {});
 }
 
@@ -437,6 +509,27 @@ async function runConnectSession(profiles, note) {
 
   const results = [];
   let connectTabId = null;
+  let connectDailyLimitHit = false; // true only when stopped due to plan limit (not manual Stop)
+
+  // Session-level pre-flight: don't open a tab if already at the daily limit.
+  let localConnectionsRemaining = Infinity;
+  try {
+    const usageResult = await getDailyUsage();
+    if (usageResult.success) {
+      localConnectionsRemaining = usageResult.data.remaining.sendConnections;
+      if (localConnectionsRemaining <= 0) {
+        stopKeepAlive();
+        chrome.runtime.sendMessage({
+          action: MESSAGE_TYPES.CONNECT_COMPLETE,
+          results: [],
+          limitReached: true,
+        }).catch(() => {});
+        return;
+      }
+    }
+  } catch (_) {
+    // usage check failed — backend will enforce per-action
+  }
 
   try {
     const tab = await chrome.tabs.create({ url: profiles[0].profileUrl, active: false });
@@ -451,6 +544,15 @@ async function runConnectSession(profiles, note) {
 
   for (let i = 0; i < profiles.length; i++) {
     if (connectAborted) break;
+
+    // Per-profile pre-flight: block BEFORE touching LinkedIn so no extra
+    // connection slips through when the limit is hit mid-session.
+    if (localConnectionsRemaining <= 0) {
+      connectAborted = true;
+      connectDailyLimitHit = true;
+      break;
+    }
+
     const profile = profiles[i];
 
     try {
@@ -475,6 +577,18 @@ async function runConnectSession(profiles, note) {
 
       results.push({ profileUrl: profile.profileUrl, name: profile.name || "", ...result });
 
+      // Charge per action, only when the connection request was actually sent.
+      // Decrement local counter immediately so the next iteration's pre-flight
+      // check is accurate without waiting for the backend round-trip.
+      if (result.success) {
+        localConnectionsRemaining--;
+        const charge = await chargeForAction("SEND_CONNECTION");
+        if (charge.limitReached) {
+          connectAborted = true;
+          connectDailyLimitHit = true;
+        }
+      }
+
       chrome.runtime.sendMessage({
         action: MESSAGE_TYPES.CONNECT_PROGRESS,
         current: i + 1,
@@ -482,7 +596,9 @@ async function runConnectSession(profiles, note) {
         results: [...results],
       }).catch(() => {});
 
-      if (i < profiles.length - 1 && !connectAborted) {
+      if (connectAborted) break;
+
+      if (i < profiles.length - 1) {
         await randomDelayConnect(8000, 14000);
       }
     } catch (err) {
@@ -491,11 +607,13 @@ async function runConnectSession(profiles, note) {
     }
   }
 
+  const connectLimitReached = connectDailyLimitHit;
+
   if (connectTabId) chrome.tabs.remove(connectTabId).catch(() => {});
   currentConnectTabId = null;
   stopKeepAlive();
 
-  chrome.runtime.sendMessage({ action: MESSAGE_TYPES.CONNECT_COMPLETE, results }).catch(() => {});
+  chrome.runtime.sendMessage({ action: MESSAGE_TYPES.CONNECT_COMPLETE, results, limitReached: connectLimitReached }).catch(() => {});
 }
 
 chrome.runtime.onInstalled.addListener((details) => {

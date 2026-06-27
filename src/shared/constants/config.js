@@ -12,7 +12,7 @@ export const EXTRACTION_TIMING = {
 
 // Limits
 export const LIMITS = {
-  MAX_PROFILES_PER_SESSION: 20,
+  MAX_PROFILES_PER_SESSION: 25,
 };
 
 // Pagination

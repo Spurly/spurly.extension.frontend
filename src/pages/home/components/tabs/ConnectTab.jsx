@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import * as I from 'core/components/Icon/Icon.jsx';
 import { useConnectSend } from 'connect/hooks/useConnectSend.js';
 import { useAuth } from 'shared/auth/hooks/useAuth';
+import MessageTemplatesModal from 'shared/features/messageTemplates/components/MessageTemplatesModal.jsx';
 
 const NOTE_LIMIT = 300;
 
@@ -9,6 +10,7 @@ export default function ConnectTab({ capture, onToast }) {
   const { profiles, selectedIds, toggle } = capture;
   const [note, setNote] = useState('');
   const [previewIdx, setPreviewIdx] = useState(0);
+  const [showTemplatesModal, setShowTemplatesModal] = useState(false);
 
   const { isSending, progress, startSending, stopSending } = useConnectSend();
   const { user } = useAuth();
@@ -36,7 +38,14 @@ export default function ConnectTab({ capture, onToast }) {
     }, 0);
   };
 
-  const recipients = profiles.filter((p) => selectedIds.has(p.profileUrl));
+  const handleSelectTemplate = (template) => {
+    if (template && template.content) {
+      setNote(template.content);
+    }
+  };
+
+  const eligibleProfiles = profiles.filter((p) => p.connectionDegree !== 1);
+  const recipients = eligibleProfiles.filter((p) => selectedIds.has(p.profileUrl));
   const previewProfile = recipients[previewIdx] || recipients[0];
 
   const charCount = note.length;
@@ -63,7 +72,7 @@ export default function ConnectTab({ capture, onToast }) {
           <div className="rec-head">
             <div className="titles">
               <h4>Recipients</h4>
-              <span className="rec-count">{recipients.length} / {profiles.length}</span>
+              <span className="rec-count">{recipients.length} / {eligibleProfiles.length}</span>
             </div>
           </div>
           <div className="rec-list">
@@ -73,22 +82,31 @@ export default function ConnectTab({ capture, onToast }) {
                 <h4>No profiles in this session</h4>
                 <p>Capture some leads on the Explore tab first.</p>
               </div>
-            ) : profiles.map((p) => (
-              <div
-                key={p.profileUrl}
-                className="rec-row"
-                data-selected={selectedIds.has(p.profileUrl)}
-                onClick={() => !isSending && toggle(p)}
-                style={isSending ? { pointerEvents: 'none', opacity: 0.6 } : {}}
-              >
-                <div className="checkbox"><I.Check /></div>
-                <div className="avatar" style={{ '--h': hashHue(p.name) }}>{initials(p.name)}</div>
-                <div style={{ minWidth: 0 }}>
-                  <div className="name">{p.name}</div>
-                  <div className="sub">{p.title} · {p.company}</div>
+            ) : profiles.map((p) => {
+              const isFirstDegree = p.connectionDegree === 1;
+              return (
+                <div
+                  key={p.profileUrl}
+                  className="rec-row"
+                  data-selected={!isFirstDegree && selectedIds.has(p.profileUrl)}
+                  onClick={() => !isSending && !isFirstDegree && toggle(p)}
+                  style={isFirstDegree || isSending ? { pointerEvents: 'none', opacity: 0.45 } : {}}
+                  title={isFirstDegree ? 'Already connected — cannot send a connection request' : undefined}
+                >
+                  <div className="checkbox">{isFirstDegree ? null : <I.Check />}</div>
+                  <div className="avatar" style={{ '--h': hashHue(p.name) }}>{initials(p.name)}</div>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      {p.name}
+                      {isFirstDegree && (
+                        <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--ink-3)', background: 'var(--surface-2)', borderRadius: 4, padding: '1px 5px', letterSpacing: '0.03em' }}>1st</span>
+                      )}
+                    </div>
+                    <div className="sub">{p.title} · {p.company}</div>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
@@ -220,8 +238,24 @@ export default function ConnectTab({ capture, onToast }) {
               </div>
             )}
           </div>
+          <div style={{ padding: '12px', borderTop: '1px solid var(--surface-2)' }}>
+            <button
+              className="btn btn-primary btn-sm"
+              onClick={() => setShowTemplatesModal(true)}
+              style={{ width: '100%' }}
+            >
+              <I.FileText /> Message templates
+            </button>
+          </div>
         </div>
 
+        {showTemplatesModal && (
+          <MessageTemplatesModal
+            type="CONNECTION_REQUEST"
+            onSelect={handleSelectTemplate}
+            onClose={() => setShowTemplatesModal(false)}
+          />
+        )}
       </div>
     </div>
   );

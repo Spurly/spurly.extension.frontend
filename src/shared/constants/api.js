@@ -7,7 +7,18 @@
 // Loaded from environment variables (.env file)
 export const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:3000/api';
 
-// Credit costs
+// Web app (spurly.web) base URL. Account creation now happens on the web, so the
+// extension sends users to the hosted create-account flow. Defaults to the
+// production app; override with REACT_APP_WEB_APP_URL for local development.
+export const WEB_APP_URL = process.env.REACT_APP_WEB_APP_URL || 'https://app.getspurly.com';
+
+// The hosted "Create your account" page the extension redirects sign-ups to.
+export const WEB_SIGNUP_URL = `${WEB_APP_URL}/signup`;
+
+// Credit costs — DEPRECATED as a source of truth.
+// The backend DB is authoritative; the extension fetches live costs via
+// fetchActionCosts() in shared/features/credits/gateways/credits-api.js.
+// These are kept only as static fallbacks and are not imported anywhere.
 export const CREDIT_COSTS = {
   PROFILE_CARD: 0.5,
   PROFILE_DETAILS: 1,
@@ -29,5 +40,8 @@ export const ENDPOINTS = {
     BATCH_UPDATE: '/sessions/:sessionId/profiles/batch',
     GET_SESSION: '/sessions/:sessionId/profiles',
     GET_ONE: '/profiles/:profileId',
+  },
+  USAGE: {
+    GET_DAILY: '/user/usage',
   },
 };

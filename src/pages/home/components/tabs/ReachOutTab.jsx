@@ -3,6 +3,7 @@ import * as I from 'core/components/Icon/Icon.jsx';
 import { getTemplates } from 'reachOut/gateways/template.gateway';
 import { useInmailSend } from 'reachOut/hooks/useInmailSend.js';
 import { useAuth } from 'shared/auth/hooks/useAuth';
+import MessageTemplatesModal from 'shared/features/messageTemplates/components/MessageTemplatesModal.jsx';
 
 export default function ReachOutTab({ capture, onToast }) {
   const { profiles, selectedIds, toggle } = capture;
@@ -11,6 +12,7 @@ export default function ReachOutTab({ capture, onToast }) {
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [previewIdx, setPreviewIdx] = useState(0);
+  const [showTemplatesModal, setShowTemplatesModal] = useState(false);
 
   const { isSending, progress, startSending, stopSending } = useInmailSend();
   const { user } = useAuth();
@@ -60,6 +62,13 @@ export default function ReachOutTab({ capture, onToast }) {
   };
 
   const toggleRec = (p) => toggle(p);
+
+  const handleSelectTemplate = (template) => {
+    if (template) {
+      if (template.subject) setSubject(template.subject);
+      if (template.content) setBody(template.content);
+    }
+  };
 
   const sendable = recipients.length > 0 && body.trim().length > 0;
   const charCount = body.length;
@@ -256,7 +265,24 @@ export default function ReachOutTab({ capture, onToast }) {
               </div>
             )}
           </div>
+          <div style={{ padding: '12px', borderTop: '1px solid var(--surface-2)' }}>
+            <button
+              className="btn btn-primary btn-sm"
+              onClick={() => setShowTemplatesModal(true)}
+              style={{ width: '100%' }}
+            >
+              <I.FileText /> Message templates
+            </button>
+          </div>
         </div>
+
+        {showTemplatesModal && (
+          <MessageTemplatesModal
+            type="DIRECT_MESSAGE"
+            onSelect={handleSelectTemplate}
+            onClose={() => setShowTemplatesModal(false)}
+          />
+        )}
       </div>
     </div>
   );

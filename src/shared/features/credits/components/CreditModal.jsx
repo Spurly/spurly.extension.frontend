@@ -19,6 +19,9 @@ export default function CreditModal({
 
   const balanceAfter = currentBalance - creditsNeeded;
   const hasEnoughCredits = currentBalance >= creditsNeeded;
+  // Derive the live per-profile cost from the actual values so the displayed
+  // cost always matches whatever the backend currently charges.
+  const costPerProfile = profileCount > 0 ? creditsNeeded / profileCount : 0;
 
   return (
     <div className="modal-overlay" onClick={onCancel}>
@@ -59,7 +62,7 @@ export default function CreditModal({
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
                 <span style={{ color: '#666' }}>Cost per profile</span>
-                <span style={{ fontWeight: 600, color: '#333' }}>0.5 credits</span>
+                <span style={{ fontWeight: 600, color: '#333' }}>{costPerProfile} credits</span>
               </div>
               <div
                 style={{

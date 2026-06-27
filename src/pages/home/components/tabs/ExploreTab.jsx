@@ -511,7 +511,14 @@ export default function ExploreTab({
         key: "name",
         header: "Name",
         minWidth: 150,
-        render: (p) => <span style={{ fontWeight: 500 }}>{p.name}</span>,
+        render: (p) => (
+          <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+            <span style={{ fontWeight: 500 }}>{p.name}</span>
+            {p.connectionDegree != null && (
+              <ConnectionDegreeBadge degree={p.connectionDegree} />
+            )}
+          </div>
+        ),
       },
       {
         key: "title",
@@ -907,6 +914,29 @@ export default function ExploreTab({
         />
       )}
     </div>
+  );
+}
+
+function ConnectionDegreeBadge({ degree }) {
+  const d = Math.min(degree, 3);
+  return (
+    <span style={{
+      display: "inline-flex",
+      alignItems: "center",
+      alignSelf: "flex-start",
+      fontSize: 8,
+      fontWeight: 700,
+      fontFamily: "var(--font-mono)",
+      letterSpacing: 0.3,
+      padding: "0px 4px",
+      borderRadius: 3,
+      lineHeight: "13px",
+      color: "#c084fc",
+      background: "rgba(192,132,252,0.13)",
+      border: "1px solid rgba(192,132,252,0.32)",
+    }}>
+      {d}
+    </span>
   );
 }
 

@@ -8,7 +8,7 @@
  * change its behavior; the LinkedIn scraper lives in ../linkedin/cardScraper.js.
  */
 
-import { SELECTORS, CARD_SELECTORS, NAME_SELECTORS } from './selectors';
+import { SELECTORS, CARD_SELECTORS, NAME_SELECTORS, PAGINATION } from './selectors';
 
 /**
  * Finds all lead cards on the current Sales Navigator page.
@@ -30,10 +30,10 @@ export function findCards() {
  */
 export function findNextButton() {
   const candidates = [
-    document.querySelector('button[aria-label="Next"]'),
-    document.querySelector('button[aria-label*="Next"]'),
-    document.querySelector('[data-testid="pagination-button-next"]'),
-    document.querySelector('[data-testid="pagination-controls-list"] button:last-child'),
+    document.querySelector(PAGINATION.NEXT_EXACT),
+    document.querySelector(PAGINATION.NEXT_CONTAINS),
+    document.querySelector(PAGINATION.NEXT_TESTID),
+    document.querySelector(PAGINATION.NEXT_LAST_IN_LIST),
   ];
   return candidates.find(el => el && !el.disabled && el.getAttribute('aria-disabled') !== 'true') || null;
 }

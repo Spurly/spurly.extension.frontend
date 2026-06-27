@@ -5,7 +5,7 @@
  */
 
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
-import { getCreditBalance } from '../gateways/credits-api.js';
+import { getCreditBalance, fetchActionCosts, getActionCosts } from '../gateways/credits-api.js';
 import { useAuth } from 'shared/auth/hooks/useAuth.js';
 
 const CreditsContext = createContext(null);
@@ -20,6 +20,9 @@ export function CreditsProvider({ children }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [lastFetch, setLastFetch] = useState(null);
+  // Live per-action credit costs (DB-backed, fetched once after auth). Starts
+  // at the fallback defaults so the UI always has usable values.
+  const [costs, setCosts] = useState(() => getActionCosts());
 
   /**
    * Fetch user's credit balance from backend
@@ -95,12 +98,20 @@ export function CreditsProvider({ children }) {
       return;
     }
     fetch();
+    // Load live action costs once after auth. On failure the fallback defaults
+    // remain in place, so the UI keeps working.
+    fetchActionCosts().then((result) => {
+      if (result.success && result.costs) {
+        setCosts(result.costs);
+      }
+    });
   }, [isAuthenticated, authLoading, fetch]);
 
   const value = {
     balance,
     isLoading,
     error,
+    costs,
     refresh,
     optimisticDeduct,
     revertOptimisticDeduct,

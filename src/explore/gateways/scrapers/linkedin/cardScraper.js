@@ -20,7 +20,7 @@
  *    (mutual connections, follower counts, "Current:") are filtered out.
  */
 
-import { CARD_SELECTORS, PROFILE_LINK } from './selectors';
+import { CARD_SELECTORS, PROFILE_LINK, PAGINATION } from './selectors';
 
 /**
  * Finds all people-result cards on the current LinkedIn search page.
@@ -48,9 +48,9 @@ export function findCards() {
  */
 export function findNextButton() {
   const candidates = [
-    document.querySelector('button[aria-label="Next"]'),
-    document.querySelector('button[aria-label*="Next"]'),
-    document.querySelector('button[aria-label*="next"]'),
+    document.querySelector(PAGINATION.NEXT_EXACT),
+    document.querySelector(PAGINATION.NEXT_CONTAINS),
+    document.querySelector(PAGINATION.NEXT_LOWER),
     // Fallback: any button with "Next" text (case-insensitive), enabled
     ...[...document.querySelectorAll('button')].filter(
       btn =>

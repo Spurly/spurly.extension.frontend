@@ -7,8 +7,8 @@ import { MESSAGE_TYPES } from 'shared/constants/messages';
 import { extractAndNotify } from 'explore/controllers/extraction.controller';
 import { clearProfiles } from 'explore/gateways/profile-store.gateway';
 import { scrapeProfileData, prepareProfilePage } from 'explore/gateways/scraper.gateway';
-import { sendInmail } from 'reachOut/controllers/inmail.controller';
-import { sendConnect } from 'connect/controllers/connect.controller';
+import { sendInmail } from 'reachOut/gateways/reachout.gateway';
+import { sendConnect } from 'connect/gateways/connect.gateway';
 
 let abortController = null;
 let isCapturing = false;

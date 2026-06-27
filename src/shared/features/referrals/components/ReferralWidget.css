@@ -1,0 +1,218 @@
+/* ReferralWidget — small sticky floating "Refer" button + invite popover.
+   Pinned to the bottom-right of the popup, themed to match the app glass UI. */
+
+.referral-widget {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none; /* children re-enable; lets toasts above stay clickable-free */
+}
+
+.referral-widget > * {
+  pointer-events: auto;
+}
+
+/* ---- Floating action button ---- */
+.referral-fab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: rgba(20, 22, 26, 0.82);
+  backdrop-filter: blur(20px);
+  color: var(--ink-0);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  transition:
+    transform 180ms var(--ease),
+    border-color 180ms var(--ease),
+    background 180ms var(--ease);
+}
+
+.referral-fab:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+  background: rgba(26, 28, 33, 0.92);
+}
+
+.referral-fab svg {
+  color: var(--accent);
+  flex: none;
+}
+
+.referral-fab.is-open {
+  border-color: var(--accent);
+}
+
+.referral-fab__label {
+  line-height: 1;
+}
+
+/* ---- Invite popover ---- */
+.referral-panel {
+  width: 248px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line-strong);
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(26px);
+  box-shadow: var(--shadow-lg);
+  animation: referralIn 200ms var(--ease) forwards;
+}
+
+@keyframes referralIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.referral-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.referral-panel__title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-0);
+  letter-spacing: -0.01em;
+}
+
+.referral-panel__close {
+  border: none;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+  transition: color 160ms var(--ease);
+}
+
+.referral-panel__close:hover {
+  color: var(--ink-0);
+}
+
+.referral-panel__sub {
+  margin: 0 0 12px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.referral-panel__sub strong {
+  color: var(--accent);
+}
+
+.referral-panel__form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.referral-panel__input {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--glass-bg);
+  color: var(--ink-0);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+
+.referral-panel__input::placeholder {
+  color: var(--ink-3);
+}
+
+.referral-panel__input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.referral-panel__send {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink-0);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 160ms var(--ease), opacity 160ms var(--ease);
+}
+
+.referral-panel__send:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--bg-0);
+}
+
+.referral-panel__send:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* ---- Copyable referral code ---- */
+.referral-panel__code {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+  cursor: pointer;
+  transition: border-color 160ms var(--ease), background 160ms var(--ease);
+}
+
+.referral-panel__code:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.referral-panel__code-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
+.referral-panel__code-value {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--ink-0);
+  margin-right: auto;
+}
+
+.referral-panel__code-copy {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+}
