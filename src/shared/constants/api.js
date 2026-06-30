@@ -13,7 +13,7 @@ export const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localh
 export const WEB_APP_URL = process.env.REACT_APP_WEB_APP_URL || 'https://app.getspurly.com';
 
 // The hosted "Create your account" page the extension redirects sign-ups to.
-export const WEB_SIGNUP_URL = `${WEB_APP_URL}/signup`;
+export const WEB_SIGNUP_URL = 'https://www.getspurly.com/signup';
 
 // Credit costs — DEPRECATED as a source of truth.
 // The backend DB is authoritative; the extension fetches live costs via
