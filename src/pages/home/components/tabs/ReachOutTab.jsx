@@ -5,6 +5,16 @@ import { useInmailSend } from 'reachOut/hooks/useInmailSend.js';
 import { useAuth } from 'shared/auth/hooks/useAuth';
 import MessageTemplatesModal from 'shared/features/messageTemplates/components/MessageTemplatesModal.jsx';
 
+// A profile counts as Sales Navigator if captured from Sales Nav (source) or
+// its URL lives under linkedin.com/sales/. Everything else is a regular
+// LinkedIn profile — those are messaged through LinkedIn's bottom-right compose
+// overlay, which LinkedIn only renders when its page viewport is wide enough.
+// When the side panel is narrow the overlay never opens, so the send fails; we
+// warn the user to widen the panel before sending to such profiles.
+const isSalesNavProfile = (p) =>
+  p?.source === 'sales-navigator' ||
+  (typeof p?.profileUrl === 'string' && p.profileUrl.includes('/sales/'));
+
 export default function ReachOutTab({ capture, onToast }) {
   const { profiles, selectedIds, toggle } = capture;
   const [templates, setTemplates] = useState([]);
@@ -13,6 +23,7 @@ export default function ReachOutTab({ capture, onToast }) {
   const [body, setBody] = useState('');
   const [previewIdx, setPreviewIdx] = useState(0);
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
+  const [showWidthWarning, setShowWidthWarning] = useState(false);
 
   const { isSending, progress, startSending, stopSending } = useInmailSend();
   const { user } = useAuth();
@@ -72,6 +83,31 @@ export default function ReachOutTab({ capture, onToast }) {
 
   const sendable = recipients.length > 0 && body.trim().length > 0;
   const charCount = body.length;
+
+  // Regular LinkedIn recipients rely on the width-sensitive compose overlay.
+  const linkedInRecipientCount = recipients.filter(
+    (p) => !isSalesNavProfile(p),
+  ).length;
+
+  const doSend = () => {
+    const filled = recipients.map((p) => ({
+      ...p,
+      _subject: fill(subject, p),
+      _body: fill(body, p),
+    }));
+    startSending(filled, { subject, body }, onToast);
+  };
+
+  const handleSendClick = () => {
+    // Sending to a regular LinkedIn profile needs LinkedIn's compose overlay,
+    // which only opens when the panel is at (or near) full width. Warn first so
+    // the user can widen the panel; Sales Nav InMail is unaffected.
+    if (linkedInRecipientCount > 0) {
+      setShowWidthWarning(true);
+      return;
+    }
+    doSend();
+  };
   const initials = (n = '') => n.split(' ').map((s) => s[0] || '').slice(0, 2).join('');
   const hashHue = (s = '') => {
     let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
@@ -177,14 +213,7 @@ export default function ReachOutTab({ capture, onToast }) {
                   <button
                     className="btn btn-primary btn-sm"
                     disabled={!sendable}
-                    onClick={() => {
-                      const filled = recipients.map((p) => ({
-                        ...p,
-                        _subject: fill(subject, p),
-                        _body: fill(body, p),
-                      }));
-                      startSending(filled, { subject, body }, onToast);
-                    }}
+                    onClick={handleSendClick}
                   >
                     <I.Send /> Send to {recipients.length || 0}
                   </button>
@@ -282,6 +311,48 @@ export default function ReachOutTab({ capture, onToast }) {
             onSelect={handleSelectTemplate}
             onClose={() => setShowTemplatesModal(false)}
           />
+        )}
+
+        {/* LinkedIn compose-overlay width warning ------------------------ */}
+        {showWidthWarning && (
+          <div
+            className="modal-overlay"
+            onClick={() => setShowWidthWarning(false)}
+          >
+            <div
+              className="modal warn-modal"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="warn-modal-icon">
+                <I.Warn />
+              </div>
+              <h3>Widen the panel before sending</h3>
+              <p>
+                {linkedInRecipientCount} selected profile
+                {linkedInRecipientCount === 1 ? ' is' : 's are'} on LinkedIn.
+                LinkedIn only opens its message box when the panel is at full
+                width — if it’s narrowed, the message won’t send. Drag the
+                panel’s left edge out to full width, then continue.
+              </p>
+              <div className="modal-actions">
+                <button
+                  className="btn"
+                  onClick={() => setShowWidthWarning(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => {
+                    setShowWidthWarning(false);
+                    doSend();
+                  }}
+                >
+                  <I.Send /> Send to {recipients.length || 0}
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </div>

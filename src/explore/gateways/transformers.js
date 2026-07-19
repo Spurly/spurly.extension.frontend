@@ -27,8 +27,8 @@ export function transformProfileEntity(rawProfile) {
     title: rawProfile.title?.trim() || '',
     company: rawProfile.company?.trim() || '',
     location: rawProfile.location?.trim() || '',
-    // Connection degree (1/2/3) — only set by the Sales Navigator scraper;
-    // null for sources that don't expose it (matches backend default).
+    // Connection degree (1/2/3) — set by both the Sales Navigator and LinkedIn
+    // card scrapers; null for sources that don't expose it (matches backend default).
     connectionDegree: [1, 2, 3].includes(rawProfile.connectionDegree)
       ? rawProfile.connectionDegree
       : null,

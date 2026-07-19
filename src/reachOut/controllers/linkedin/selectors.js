@@ -52,6 +52,22 @@ export const SEND_BTN = [
   '.msg-form button[type="submit"]:not([disabled])',
 ];
 
+// ─── Compose / conversation overlay bubbles ───────────────────────────────────
+// LinkedIn pins open message bubbles to the bottom-right and RE-RESTORES them on
+// every fresh page load (persisted account-side, not per-tab). When messaging a
+// list of profiles in one reused tab, a previous recipient's bubble reappears on
+// the next profile — so the controller must (a) dismiss stale bubbles and
+// (b) scope its body/send lookups to the bubble that opened for THIS profile,
+// never "the first one in the DOM".
+export const OVERLAY_BUBBLE = '.msg-overlay-conversation-bubble';
+
+// Close (X) control in an overlay bubble header. Falls back to the last header
+// control button when the aria-label rotates.
+export const OVERLAY_CLOSE = [
+  'button[aria-label*="Close your conversation" i]',
+  '.msg-overlay-bubble-header__control[aria-label*="Close" i]',
+];
+
 // ─── Failure detection ────────────────────────────────────────────────────────
 export const ERRORS = [
   '.msg-form__error',

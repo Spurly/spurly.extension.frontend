@@ -5,12 +5,25 @@ import { useAuth } from 'shared/auth/hooks/useAuth';
 import MessageTemplatesModal from 'shared/features/messageTemplates/components/MessageTemplatesModal.jsx';
 
 const NOTE_LIMIT = 300;
+// LinkedIn caps connection-request notes at 200 characters (our composer
+// allows up to NOTE_LIMIT, which is fine for Sales Navigator).
+const LINKEDIN_NOTE_LIMIT = 200;
+
+// A profile counts as Sales Navigator if captured from Sales Nav (source) or
+// its URL lives under linkedin.com/sales/. Everything else is a LinkedIn
+// profile, which is subject to the 200-char note cap.
+const isSalesNavProfile = (p) =>
+  p?.source === 'sales-navigator' ||
+  (typeof p?.profileUrl === 'string' && p.profileUrl.includes('/sales/'));
 
 export default function ConnectTab({ capture, onToast }) {
   const { profiles, selectedIds, toggle } = capture;
   const [note, setNote] = useState('');
   const [previewIdx, setPreviewIdx] = useState(0);
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
+  const [showLinkedInCapWarning, setShowLinkedInCapWarning] = useState(false);
+  // When off, connection requests are sent without any note (blank invite).
+  const [includeNote, setIncludeNote] = useState(true);
 
   const { isSending, progress, startSending, stopSending } = useConnectSend();
   const { user } = useAuth();
@@ -51,7 +64,32 @@ export default function ConnectTab({ capture, onToast }) {
   const charCount = note.length;
   const nearLimit = charCount > NOTE_LIMIT - 40;
   const overLimit = charCount > NOTE_LIMIT;
-  const sendable = recipients.length > 0 && !overLimit;
+  // With the note toggled off we send blank invites, so the char limit no
+  // longer gates sending.
+  const sendable = recipients.length > 0 && (!includeNote || !overLimit);
+
+  const linkedInRecipientCount = recipients.filter(
+    (p) => !isSalesNavProfile(p),
+  ).length;
+
+  const doSend = () => {
+    const filled = recipients.map((p) => ({
+      ...p,
+      _note: includeNote ? fill(note, p) : '',
+    }));
+    startSending(filled, { note: includeNote ? note : '' }, onToast);
+  };
+
+  const handleConnectClick = () => {
+    // When a note will be sent and the selection contains LinkedIn profiles,
+    // remind the user first (some accounts can't send invites with a note,
+    // and LinkedIn caps notes at 200 chars). Otherwise send straight away.
+    if (includeNote && linkedInRecipientCount > 0) {
+      setShowLinkedInCapWarning(true);
+      return;
+    }
+    doSend();
+  };
 
   const initials = (n = '') => n.split(' ').map((s) => s[0] || '').slice(0, 2).join('');
   const hashHue = (s = '') => {
@@ -113,8 +151,25 @@ export default function ConnectTab({ capture, onToast }) {
         {/* Note composer */}
         <div className="composer glass">
           <div className="composer-head">
-            <h4>Connection note</h4>
-            <span style={{ fontSize: 11, color: 'var(--ink-3)' }}>optional · max 300 chars</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <h4>Connection note</h4>
+              <div
+                className="toggle"
+                data-on={includeNote}
+                role="switch"
+                aria-checked={includeNote}
+                aria-label="Include a note with the connection request"
+                title={
+                  includeNote
+                    ? 'Note is on — click to send requests without a note'
+                    : 'Note is off — requests send without a note'
+                }
+                onClick={() => !isSending && setIncludeNote((v) => !v)}
+              />
+            </div>
+            <span style={{ fontSize: 11, color: 'var(--ink-3)' }}>
+              {includeNote ? 'optional · max 300 chars' : 'sending without a note'}
+            </span>
           </div>
           <div className="composer-body">
             <div className="token-bar">
@@ -131,8 +186,8 @@ export default function ConnectTab({ capture, onToast }) {
                 value={note}
                 maxLength={NOTE_LIMIT}
                 onChange={(e) => setNote(e.target.value)}
-                disabled={isSending}
-                style={{ minHeight: 120 }}
+                disabled={isSending || !includeNote}
+                style={{ minHeight: 120, opacity: includeNote ? 1 : 0.45 }}
               />
             </div>
             <div className="composer-foot">
@@ -156,13 +211,7 @@ export default function ConnectTab({ capture, onToast }) {
                   <button
                     className="btn btn-primary btn-sm"
                     disabled={!sendable}
-                    onClick={() => {
-                      const filled = recipients.map((p) => ({
-                        ...p,
-                        _note: fill(note, p),
-                      }));
-                      startSending(filled, { note }, onToast);
-                    }}
+                    onClick={handleConnectClick}
                   >
                     <I.Plus /> Connect {recipients.length > 0 ? `(${recipients.length})` : ''}
                   </button>
@@ -225,7 +274,13 @@ export default function ConnectTab({ capture, onToast }) {
                     </div>
                   </div>
                   <div className="preview-msg">
-                    {fill(note, previewProfile) || <span style={{ color: 'var(--ink-3)' }}>No note — blank request will be sent.</span>}
+                    {includeNote ? (
+                      fill(note, previewProfile) || (
+                        <span style={{ color: 'var(--ink-3)' }}>No note — blank request will be sent.</span>
+                      )
+                    ) : (
+                      <span style={{ color: 'var(--ink-3)' }}>Note turned off — a blank request will be sent.</span>
+                    )}
                   </div>
                 </div>
 
@@ -255,6 +310,55 @@ export default function ConnectTab({ capture, onToast }) {
             onSelect={handleSelectTemplate}
             onClose={() => setShowTemplatesModal(false)}
           />
+        )}
+
+        {/* LinkedIn 200-char note cap warning ---------------------------- */}
+        {showLinkedInCapWarning && (
+          <div
+            className="modal-overlay"
+            onClick={() => setShowLinkedInCapWarning(false)}
+          >
+            <div
+              className="modal warn-modal"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="warn-modal-icon">
+                <I.Warn />
+              </div>
+              <h3>Sending with a connection note</h3>
+              <p>
+                {charCount > LINKEDIN_NOTE_LIMIT && (
+                  <>
+                    Your note is {charCount} characters — LinkedIn caps
+                    connection notes at 200, so it may be rejected or
+                    truncated.{' '}
+                  </>
+                )}
+                {linkedInRecipientCount} selected profile
+                {linkedInRecipientCount === 1 ? ' is' : 's are'} on LinkedIn.
+                Some accounts can’t send connection requests with a note — if
+                yours can’t, toggle off the connection note beside the heading
+                and send without it.
+              </p>
+              <div className="modal-actions">
+                <button
+                  className="btn"
+                  onClick={() => setShowLinkedInCapWarning(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => {
+                    setShowLinkedInCapWarning(false);
+                    doSend();
+                  }}
+                >
+                  <I.Plus /> Connect
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </div>

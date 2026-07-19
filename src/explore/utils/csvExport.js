@@ -20,13 +20,6 @@ function currentCompanyFromExperiences(experiences) {
   return current?.company || '';
 }
 
-function captureStatusLabel(p) {
-  const s = p?._captureStatus;
-  if (s === 'captured') return 'Captured';
-  if (s === 'capturing') return 'Capturing';
-  return '';
-}
-
 const COLUMNS = [
   ['Name',            (p) => p.name],
   ['Title',           (p) => p.title],
@@ -37,7 +30,6 @@ const COLUMNS = [
   ['Phone',           (p) => p.phone],
   ['Current Company', (p) => currentCompanyFromExperiences(p.experiences)],
   ['Skills',          (p) => (Array.isArray(p.skills) ? p.skills.length : 0)],
-  ['Status',          (p) => captureStatusLabel(p)],
   ['profileurl',      (p) => p.profileUrl],
 ];
 

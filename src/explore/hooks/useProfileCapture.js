@@ -49,6 +49,10 @@ function normalizeScrapedUpdate(scraped) {
   if (!scraped || typeof scraped !== 'object') return {};
   const out = {};
   for (const [k, v] of Object.entries(scraped)) {
+    // Skip empty/absent values so a failed extraction never clobbers a good
+    // existing value during the merge (e.g. a null connectionDegree from a
+    // detail visit must not overwrite the degree captured during list capture).
+    if (v === null || v === undefined) continue;
     if (typeof v === 'string' && v.trim() === '') continue;
     if (Array.isArray(v) && v.length === 0) continue;
     out[k] = v;
@@ -416,23 +420,62 @@ export function useProfileCapture(activeSession, { onAutoSave, onRefreshSessions
    */
   const start = useCallback(() => {
     setIsCapturing(true);
-    setStatus('Starting capture…');
+    setStatus('Reloading page…');
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      if (!tabs[0]) {
+      const tab = tabs[0];
+      if (!tab) {
         setStatus('Error: No active tab found');
         setIsCapturing(false);
         return;
       }
-      chrome.tabs.sendMessage(
-        tabs[0].id,
-        { action: MESSAGE_TYPES.START_CAPTURE },
-        () => {
-          if (chrome.runtime.lastError) {
-            setStatus('Error: Content script not loaded. Refresh the page.');
-            setIsCapturing(false);
+      const tabId = tab.id;
+
+      const sendStart = () => {
+        setStatus('Starting capture…');
+        chrome.tabs.sendMessage(
+          tabId,
+          { action: MESSAGE_TYPES.START_CAPTURE },
+          () => {
+            if (chrome.runtime.lastError) {
+              setStatus('Error: Content script not loaded. Refresh the page.');
+              setIsCapturing(false);
+            }
           }
+        );
+      };
+
+      // Reload the LinkedIn / Sales Navigator tab first so capture always
+      // starts from a fresh page (card list rebuilt from scratch, no stale
+      // virtualized rows). The content script re-injects at document_end, so
+      // we must wait for the tab to finish loading before sending START —
+      // otherwise the message races the injection and is silently dropped.
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        chrome.tabs.onUpdated.removeListener(onUpdated);
+        clearTimeout(fallback);
+        // Small grace period so the freshly-injected content script has
+        // registered its message listeners and LinkedIn's SPA has rendered
+        // its initial card list.
+        setTimeout(sendStart, 1200);
+      };
+      const onUpdated = (updatedTabId, changeInfo) => {
+        if (updatedTabId === tabId && changeInfo.status === 'complete') finish();
+      };
+      // Safety net: if 'complete' never arrives, try anyway rather than hang.
+      const fallback = setTimeout(finish, 20000);
+
+      chrome.tabs.onUpdated.addListener(onUpdated);
+      chrome.tabs.reload(tabId, {}, () => {
+        if (chrome.runtime.lastError) {
+          done = true;
+          chrome.tabs.onUpdated.removeListener(onUpdated);
+          clearTimeout(fallback);
+          setStatus('Error: Could not reload the page');
+          setIsCapturing(false);
         }
-      );
+      });
     });
   }, []);
 
@@ -554,62 +597,68 @@ export function useProfileCapture(activeSession, { onAutoSave, onRefreshSessions
    * Check credits and show modal before saving
    * If user confirms in the modal, executes the actual save
    */
-  const saveWithCreditsCheck = useCallback(async () => {
+  const saveWithCreditsCheck = useCallback(() => {
     // Collapse concurrent save triggers into the single in-flight request so
     // the same buffer isn't POSTed twice (duplicate-key error on the backend).
+    // The lock (saveInFlightRef.current = run) MUST be set synchronously,
+    // before any `await`. Previously the credits/billing checks below ran
+    // before the lock was set, so two near-simultaneous triggers (e.g. the
+    // stop() timeout and the CAPTURE_COMPLETE listener firing off one Stop
+    // click) could both pass the empty-lock check, both await
+    // fetchActionCosts(), and both call save() with the identical buffer —
+    // producing two concurrent batch POSTs and a duplicate-key error on the
+    // backend's ordered bulkWrite.
     if (saveInFlightRef.current) return saveInFlightRef.current;
 
     const sid = sessionRef.current;
-    if (!sid) return { success: false, error: 'No active session' };
+    if (!sid) return Promise.resolve({ success: false, error: 'No active session' });
 
     // Check if there's anything to save
     const capturedProfiles = profiles.filter((p) => p._captureStatus === 'captured');
     if (buffer.length === 0 && capturedProfiles.length === 0) {
-      return { success: false, error: 'Nothing to save — buffer is empty' };
+      return Promise.resolve({ success: false, error: 'Nothing to save — buffer is empty' });
     }
 
-    // Just-in-time refresh so an admin billing toggle is honored immediately.
-    await fetchActionCosts();
-
-    // Calculate credits needed (0 when billing for card capture is disabled).
-    const creditsNeeded = calculateCreditsNeeded(buffer.length, 'PROFILE_CARD');
-
-    // Check if user has enough credits
-    if (balance === null) {
-      // Credits still loading, wait a moment
-      return { success: false, error: 'Checking credits...' };
-    }
-
-    if (!hasEnoughCredits(balance, creditsNeeded)) {
-      // Show insufficient credits modal
-      setCreditModal({
-        visible: true,
-        mode: 'insufficient',
-        data: {
-          profileCount: buffer.length,
-          creditsNeeded,
-          currentBalance: balance,
-        },
-      });
-      return { success: false, error: 'Insufficient credits' };
-    }
-
-    // Save directly — backend handles credit deduction atomically.
-    // Publish the in-flight promise synchronously (before the first await)
-    // so any save triggered while this one is running reuses it.
     const run = (async () => {
-      const result = await save();
-      if (result.success) {
-        setTimeout(() => refreshBalance(), 1000);
+      try {
+        // Just-in-time refresh so an admin billing toggle is honored immediately.
+        await fetchActionCosts();
+
+        // Calculate credits needed (0 when billing for card capture is disabled).
+        const creditsNeeded = calculateCreditsNeeded(buffer.length, 'PROFILE_CARD');
+
+        // Check if user has enough credits
+        if (balance === null) {
+          // Credits still loading, wait a moment
+          return { success: false, error: 'Checking credits...' };
+        }
+
+        if (!hasEnoughCredits(balance, creditsNeeded)) {
+          // Show insufficient credits modal
+          setCreditModal({
+            visible: true,
+            mode: 'insufficient',
+            data: {
+              profileCount: buffer.length,
+              creditsNeeded,
+              currentBalance: balance,
+            },
+          });
+          return { success: false, error: 'Insufficient credits' };
+        }
+
+        // Save directly — backend handles credit deduction atomically.
+        const result = await save();
+        if (result.success) {
+          setTimeout(() => refreshBalance(), 1000);
+        }
+        return result;
+      } finally {
+        saveInFlightRef.current = null;
       }
-      return result;
     })();
     saveInFlightRef.current = run;
-    try {
-      return await run;
-    } finally {
-      saveInFlightRef.current = null;
-    }
+    return run;
   }, [buffer, profiles, balance, save, optimisticDeduct, revertOptimisticDeduct, refreshBalance]);
 
   // Keep saveRef current to enable auto-save from message listeners without stale closures.

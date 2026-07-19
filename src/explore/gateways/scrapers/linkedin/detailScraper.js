@@ -136,7 +136,7 @@ export function scrapeProfileData(profileUrl) {
 // ---------------------------------------------------------------------------
 
 function scrapeBasicInfo() {
-  const info = { firstName: '', lastName: '', headline: '', location: '' };
+  const info = { firstName: '', lastName: '', headline: '', title: '', company: '', location: '', connectionDegree: null };
 
   const topcard = getTopcard();
   const scope = topcard || document;
@@ -152,45 +152,115 @@ function scrapeBasicInfo() {
     }
   }
 
-  // Headline — first "prominent" line in the topcard that isn't the name.
   if (topcard) {
-    const prominent = topcard.querySelectorAll(`p.${DETAIL.PROMINENT_CLASS}, .${DETAIL.PROMINENT_CLASS}`);
-    for (const el of prominent) {
-      const text = clean(el.textContent);
-      if (text && text !== `${info.firstName} ${info.lastName}`.trim()) {
-        info.headline = text.slice(0, 250);
-        break;
+    // The current LinkedIn topcard no longer marks the headline with a stable
+    // class, so we read positionally. Collect the topcard's <p> lines in DOM
+    // order, dropping the name, connection-degree badges ("· 1st"), bare
+    // separators ("·"), the "Contact info" link, and connection/follower
+    // counts. What remains is, in order: [headline, current company, location].
+    const nameText = `${info.firstName} ${info.lastName}`.trim();
+    const lines = [];
+    for (const p of topcard.querySelectorAll('p')) {
+      const text = clean(p.textContent);
+      if (!text || text.length > 200) continue;
+      if (text === nameText) continue;
+      const degreeMatch = text.match(/^[•·]\s*(\d+)(?:st|nd|rd|th)$/i);
+      if (degreeMatch) {
+        // Connection-degree badge ("· 2nd"). Capture it (first one wins) and
+        // drop it from the positional lines. 1st→1, 2nd→2, 3rd/3rd+→3.
+        if (info.connectionDegree === null) {
+          const d = parseInt(degreeMatch[1], 10);
+          info.connectionDegree = d <= 1 ? 1 : d === 2 ? 2 : 3;
+        }
+        continue;
       }
+      // Drop separators, the "Contact info" link, connection/follower counts,
+      // and the pronoun line ("He/Him") that sits between the name and headline.
+      if (isTopcardNoiseLine(text)) continue;
+      lines.push({ text, hasLink: !!p.querySelector('a'), isLoc: isLocationLike(text) });
     }
 
-    // Location — a topcard line that looks like "City, Region, Country" and is
-    // not the "Company · School" line (those carry company/school links).
-    const ps = Array.from(topcard.querySelectorAll('p'));
-    for (const p of ps) {
-      const text = clean(p.textContent);
-      if (!text || text.length > 100) continue;
-      if (/connection|follower|contact info|·\s*\d/i.test(text)) continue;
-      if (p.querySelector('a')) continue; // skip "Company · School" links line
-      if (isLocationLike(text)) {
-        info.location = text;
-        break;
-      }
+    // Headline / title — the first line after the name.
+    if (lines[0]) {
+      info.headline = lines[0].text.slice(0, 250);
+      info.title = info.headline;
     }
+
+    // Location — the first location-like line past the headline that isn't a link.
+    const locIdx = lines.findIndex((l, i) => i > 0 && l.isLoc && !l.hasLink);
+    if (locIdx !== -1) info.location = lines[locIdx].text;
+
+    // Company — a line between headline and location that is neither a location
+    // nor a link (the "Company · School" subline under the headline).
+    const companyLine = lines.find(
+      (l, i) => i > 0 && i !== locIdx && !l.isLoc && !l.hasLink,
+    );
+    if (companyLine) info.company = companyLine.text;
   }
 
   return info;
 }
 
 /**
- * The topcard is the first profile card. It carries a `componentkey` containing
- * "Topcard"; fall back to the <section> that holds the name heading.
+ * The topcard is the first profile card holding name / headline / company /
+ * location. Older layouts carry a `componentkey` containing "Topcard" or wrap
+ * it in a <section>; the current SDUI layout has neither and puts the name in
+ * an <h2>, so we walk up from the name heading to the first ancestor that holds
+ * at least two MEANINGFUL <p> lines (headline + location). Meaningful excludes
+ * the pronoun/degree/separator lines that share the name's immediate wrapper —
+ * counting raw <p>s would otherwise stop at that inner block ("He/Him", "· 1st",
+ * "· 2nd") and miss the headline/company/location entirely.
  */
 function getTopcard() {
   const byKey = document.querySelector(DETAIL.TOPCARD);
   if (byKey) return byKey.closest('section') || byKey;
-  // Fallback: the section containing the first h1.
-  const h1 = document.querySelector('h1');
-  return h1 ? h1.closest('section') : null;
+
+  const heading = document.querySelector('h1') || document.querySelector('h2');
+  if (!heading) return null;
+
+  const section = heading.closest('section');
+  if (section) return section;
+
+  const nameText = clean(heading.textContent);
+  let el = heading.parentElement;
+  for (let i = 0; i < 8 && el; i++) {
+    const meaningful = Array.from(el.querySelectorAll('p'))
+      .map(p => clean(p.textContent))
+      .filter(t => t && t !== nameText && !isTopcardNoiseLine(t));
+    if (meaningful.length >= 2) return el;
+    el = el.parentElement;
+  }
+  return heading.parentElement;
+}
+
+/**
+ * Topcard <p> lines that are never the headline / company / location:
+ * connection-degree badges ("· 2nd"), bare separators ("·"), the "Contact info"
+ * link, connection/follower counts, and the pronoun line ("He/Him").
+ */
+function isTopcardNoiseLine(text) {
+  if (/^[•·]\s*\d+(st|nd|rd|th)$/i.test(text)) return true; // degree badge
+  if (/^[•·]$/.test(text)) return true;                     // bare separator
+  if (/^contact info$/i.test(text)) return true;
+  if (/\d[\d,]*\+?\s*(connections?|followers?)/i.test(text)) return true;
+  if (isPronounLine(text)) return true;
+  return false;
+}
+
+/**
+ * True for a LinkedIn pronoun line such as "He/Him", "She/Her", "They/Them",
+ * "He/They". Matches only lines made entirely of known pronoun tokens joined by
+ * "/", so real headlines/locations (which may contain "/") are never dropped.
+ */
+function isPronounLine(text) {
+  const parts = text.split('/').map(t => t.trim().toLowerCase());
+  if (parts.length < 2 || parts.length > 3) return false;
+  const PRONOUNS = new Set([
+    'he', 'him', 'his', 'she', 'her', 'hers', 'they', 'them', 'theirs',
+    'ze', 'zie', 'zir', 'hir', 'xe', 'xem', 'xyr', 'per', 'pers', 'ey', 'em',
+    'it', 'its',
+  ]);
+  return parts.every(p => PRONOUNS.has(p));
 }
 
 // ---------------------------------------------------------------------------

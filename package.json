@@ -1,6 +1,6 @@
 {
   "name": "linkedin-search-capture",
-  "version": "1.0.9",
+  "version": "1.1.1",
   "description": "Chrome extension to capture profile data from LinkedIn search results",
   "scripts": {
     "build": "webpack && cp manifest.json dist/ && cp src/sidepanel/sidepanel.html dist/ && cp -r public dist/",

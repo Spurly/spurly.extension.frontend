@@ -107,7 +107,14 @@ function isValidName(text) {
 
 /** Lines we never treat as name/title/location. */
 function isNoiseLine(text) {
-  return /is a mutual connection|mutual connections?|\bfollowers?\b|^Current:/i.test(text);
+  // "Current: … at …" summary, mutual connections, follower counts.
+  if (/is a mutual connection|mutual connections?|\bfollowers?\b|^Current:/i.test(text)) return true;
+  // A standalone connection-degree badge ("• 2nd") or bare separator ("·").
+  // Some cards render the degree as its own <p> rather than inline in the name,
+  // which would otherwise shift the name/headline/location positions.
+  if (/^[•·]\s*\d+(st|nd|rd|th)$/i.test(text)) return true;
+  if (/^[•·]$/.test(text)) return true;
+  return false;
 }
 
 /**
@@ -127,6 +134,44 @@ function infoParagraphs(card) {
 export function extractProfileUrl(card) {
   const link = getProfileLink(card);
   return link ? cleanProfileUrl(link.href) : '';
+}
+
+/**
+ * Extracts the connection degree (1st/2nd/3rd) from a LinkedIn search card.
+ *
+ * The degree sits in a small badge span right after the name, prefixed with a
+ * bullet — e.g. `<span> • 2nd</span>`. LinkedIn's card classes are obfuscated
+ * and rotate, so we match on the STABLE "• <n>(st|nd|rd|th)" text rather than a
+ * class name. Scoped to the name paragraph first so a stray "3rd" in a headline
+ * can't be mistaken for the degree. "3rd" and "3rd+" both map to 3.
+ * @param {HTMLElement} card
+ * @param {string} [mainUrl] the card's primary profile URL (to locate the name line)
+ * @returns {number|null} 1, 2, 3, or null when no degree badge is present
+ */
+export function extractConnectionDegree(card, mainUrl) {
+  if (!card) return null;
+
+  // Prefer the <p> that holds the name link — the degree badge is its sibling.
+  const url = mainUrl || extractProfileUrl(card);
+  const nameLink = Array.from(card.querySelectorAll(PROFILE_LINK)).find(
+    a => cleanProfileUrl(a.href) === url
+  );
+  const scope = nameLink ? nameLink.closest('p') || nameLink.parentElement : null;
+
+  // Try the name line first (bullet-prefixed, then bare ordinal). Fall back to
+  // the whole card but REQUIRE the bullet there to avoid false positives.
+  const scopedText = scope?.textContent || '';
+  const match =
+    scopedText.match(/[•·]\s*(\d+)(?:st|nd|rd|th)/i) ||
+    scopedText.match(/\b(\d+)(?:st|nd|rd|th)\b/i) ||
+    (card.textContent || '').match(/[•·]\s*(\d+)(?:st|nd|rd|th)/i);
+  if (!match) return null;
+
+  const degree = parseInt(match[1], 10);
+  if (Number.isNaN(degree)) return null;
+  if (degree <= 1) return 1;
+  if (degree === 2) return 2;
+  return 3; // 3rd and 3rd+ both map to 3
 }
 
 /**
@@ -208,6 +253,7 @@ export function extractProfile(card) {
     title: extractTitle(card),
     company: extractCompany(card),
     location: extractLocation(card),
+    connectionDegree: extractConnectionDegree(card, profileUrl),
     profileUrl,
     source: 'linkedin', // Regular LinkedIn search source
   };

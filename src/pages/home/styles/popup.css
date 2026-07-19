@@ -194,6 +194,14 @@ textarea {
   z-index: 1;
 }
 
+/* The referral widget pins itself over the content, so keep it absolutely
+   positioned — the blanket rule above would otherwise force it back into the
+   grid flow and let its panel push the body/table up when it opens. */
+.popup > .referral-widget {
+  position: absolute;
+  z-index: 60;
+}
+
 /* ----- Session selector ----- */
 .session-wrap {
   position: relative;
@@ -657,9 +665,105 @@ textarea {
   cursor: not-allowed;
   transform: none;
 }
+/* Soft-disabled: looks disabled but stays hoverable (so nested tooltips work). */
+.btn.is-soft-disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.btn.is-soft-disabled:hover {
+  transform: none;
+}
+.btn-info.is-soft-disabled:hover {
+  background: linear-gradient(180deg, oklch(0.78 0.15 270), oklch(0.65 0.15 270));
+  box-shadow:
+    0 4px 14px oklch(0.65 0.15 270 / 0.4),
+    0 1px 0 rgba(255, 255, 255, 0.35) inset;
+}
 .btn svg {
   width: 14px;
   height: 14px;
+}
+/* Capture Details: trailing info affordance merged into the pill. */
+.cd-info-sep {
+  width: 1px;
+  height: 16px;
+  background: rgba(0, 0, 0, 0.28);
+  flex-shrink: 0;
+}
+.cd-info {
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.75;
+}
+
+/* Locked (no-data) Email/Phone cell. */
+.locked-cell {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink-3);
+}
+.locked-cell svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Small inline "open profile" link inside the Name cell. */
+.name-open-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--ink-3);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 140ms var(--ease);
+}
+.name-open-link:hover {
+  color: var(--ink-0);
+}
+.name-open-link svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Custom hover tooltip (native `title` is unreliable / delayed). Anchored to
+   the host's right edge and width-capped so the surrounding overflow:hidden
+   panel can't clip it. */
+.tip-host {
+  position: relative;
+  display: inline-flex;
+}
+.tip-host::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: max-content;
+  max-width: 220px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--line-strong);
+  color: var(--ink-1);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition:
+    opacity 140ms var(--ease),
+    transform 140ms var(--ease);
+  z-index: 60;
+}
+.tip-host:hover::after {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .btn-primary {
@@ -976,6 +1080,54 @@ textarea {
   flex-direction: column;
   gap: 8px;
   margin-top: auto;
+}
+
+/* CSV import error — shown as a centered modal. */
+.import-error-modal {
+  max-width: 420px;
+}
+.import-error-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--danger);
+}
+.import-error-title svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.import-error-detail {
+  margin-top: 8px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.import-error-columns {
+  margin-top: 12px;
+  font-size: 12px;
+}
+.import-error-columns-label {
+  color: var(--ink-2);
+}
+.import-error-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.import-error-chip {
+  padding: 2px 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-1);
 }
 
 .page-banner {
@@ -2041,6 +2193,67 @@ textarea {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
+}
+
+/* Compact centered warning dialog (Sales-Nav hint, LinkedIn cap, etc.). */
+.sn-warning-modal,
+.warn-modal {
+  width: 340px;
+  max-width: calc(100% - 32px);
+  text-align: center;
+  animation: snPop 200ms var(--ease);
+}
+.warn-modal p {
+  margin-bottom: 20px;
+}
+.warn-modal .modal-actions {
+  justify-content: center;
+}
+.warn-modal-icon {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 14px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: oklch(0.82 0.15 75);
+  background: oklch(0.75 0.15 75 / 0.16);
+  border: 1px solid oklch(0.75 0.15 75 / 0.3);
+}
+.warn-modal-icon svg {
+  width: 22px;
+  height: 22px;
+}
+@keyframes snPop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.sn-warning-icon {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 14px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: oklch(0.78 0.15 270);
+  background: oklch(0.65 0.15 270 / 0.16);
+  border: 1px solid oklch(0.65 0.15 270 / 0.3);
+}
+.sn-warning-icon svg {
+  width: 22px;
+  height: 22px;
+}
+.sn-warning-modal p {
+  margin-bottom: 20px;
+}
+.sn-warning-modal .modal-actions {
+  justify-content: center;
 }
 
 /* Scaling for fullscreen view */

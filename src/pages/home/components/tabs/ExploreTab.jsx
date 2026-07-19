@@ -16,6 +16,7 @@ import { createPortal } from "react-dom";
 import * as I from "core/components/Icon/Icon.jsx";
 import { syncSessionWithBackend } from "sessions/controllers/session.controller";
 import { API_BASE_URL } from "shared/constants/api.js";
+import { getToken } from "shared/common/storage.js";
 import DataTable from "core/components/DataTable/DataTable.jsx";
 import CaptureDetailsButton from "core/components/DataTable/CaptureDetailsButton/CaptureDetailsButton.jsx";
 import DownloadCsvButton from "core/components/DataTable/DownloadCsvButton/DownloadCsvButton.jsx";
@@ -60,9 +61,14 @@ export default function ExploreTab({
 
   const [newSessionDialog, setNewSessionDialog] = useState(false);
   const [newSessionName, setNewSessionName] = useState("");
+  const [salesNavWarning, setSalesNavWarning] = useState(false);
   const [detailCaptureMode, setDetailCaptureMode] = useState(false);
   const [isEnrichmentMode, setIsEnrichmentMode] = useState(false);
   const [enrichedProfiles, setEnrichedProfiles] = useState([]);
+  // Persistent, dismissible import error. Shape: { title, detail, columns? }.
+  // A toast is too ephemeral (2.8s) to read an actionable CSV error, so import
+  // failures surface here and stay until the user dismisses or re-imports.
+  const [importError, setImportError] = useState(null);
   const [pendingAction, setPendingAction] = useState(null); // 'capture' or 'enrich'
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -78,6 +84,7 @@ export default function ExploreTab({
   useEffect(() => {
     setEnrichedProfiles([]);
     setIsEnrichmentMode(false);
+    setImportError(null);
     setCurrentPage(1); // Reset pagination when session changes
     // Reset fetch tracking to allow fresh fetch on new session
     lastFetchParamsRef.current = { skip: -1, limit: -1, version: -1 };
@@ -190,6 +197,22 @@ export default function ExploreTab({
     [enrichedProfiles, profiles, selectedIds],
   );
 
+  // A profile counts as Sales Navigator if it was captured from Sales Nav
+  // (source) or its URL lives under linkedin.com/sales/.
+  const isSalesNavProfile = (p) =>
+    p?.source === "sales-navigator" ||
+    (typeof p?.profileUrl === "string" && p.profileUrl.includes("/sales/"));
+
+  // Runs the actual detail capture over the current selection.
+  const runDetailCapture = () => {
+    setDetailCaptureMode(true);
+    startVisiting(selectedProfiles);
+    onToast({
+      tone: "ok",
+      text: `Capturing details for ${selectedProfiles.length} profile${selectedProfiles.length === 1 ? "" : "s"}`,
+    });
+  };
+
   const handleStartDetailCapture = () => {
     if (selectedProfiles.length === 0) {
       onToast({
@@ -198,12 +221,13 @@ export default function ExploreTab({
       });
       return;
     }
-    setDetailCaptureMode(true);
-    startVisiting(selectedProfiles);
-    onToast({
-      tone: "ok",
-      text: `Capturing details for ${selectedProfiles.length} profile${selectedProfiles.length === 1 ? "" : "s"}`,
-    });
+    // If nothing in the selection is a Sales Navigator profile, warn first —
+    // the feature works best with Sales Nav — but let the user proceed.
+    if (!selectedProfiles.some(isSalesNavProfile)) {
+      setSalesNavWarning(true);
+      return;
+    }
+    runDetailCapture();
   };
 
   const handleStopDetailCapture = () => {
@@ -245,11 +269,11 @@ export default function ExploreTab({
         return;
       }
 
-      const token = await new Promise((resolve) => {
-        chrome.storage.local.get("accessToken", (result) => {
-          resolve(result.accessToken || null);
-        });
-      });
+      // Use the shared token accessor. The app persists the JWT under the
+      // "authToken" key (STORAGE_KEYS.TOKEN); reading "accessToken" directly
+      // always returned null, which is why import reported "Not authenticated"
+      // even while logged in.
+      const token = await getToken();
 
       if (!token) {
         onToast({ tone: "warn", text: "Not authenticated — please log in" });
@@ -366,9 +390,10 @@ export default function ExploreTab({
     return { headers, rows, originalHeaders };
   };
 
-  const validateProfileUrlColumn = (headers) => {
-    return headers.some((h) => h.toLowerCase() === "profileurl");
-  };
+  // Columns a CSV must contain (exact, lowercase) to be importable. Both the
+  // LinkedIn URL and a display name are mandatory before we POST to the batch
+  // endpoint.
+  const REQUIRED_COLUMNS = ["profileurl", "name"];
 
   const handleEnrichClick = async () => {
     // Check if current session already has profiles
@@ -399,43 +424,87 @@ export default function ExploreTab({
       const file = e.target.files?.[0];
       if (!file) return;
 
+      // Clear any error from a previous attempt before parsing this file.
+      setImportError(null);
+
       // Read file
       const reader = new FileReader();
       reader.onload = async (event) => {
         try {
           const csvText = event.target?.result;
           if (typeof csvText !== "string") {
-            onToast({ tone: "warn", text: "Error reading CSV file" });
-            return;
-          }
-
-          // Parse CSV
-          const { headers, rows } = parseCSV(csvText);
-
-          // Validate profileurl column
-          if (!validateProfileUrlColumn(headers)) {
-            onToast({
-              tone: "warn",
-              text: 'CSV must contain a "profileurl" column',
+            setImportError({
+              title: "Couldn't read the file",
+              detail:
+                "Make sure you selected a valid .csv file and try again.",
             });
             return;
           }
 
-          if (rows.length === 0) {
-            onToast({ tone: "warn", text: "CSV file is empty" });
+          // Parse CSV
+          const { headers, rows, originalHeaders } = parseCSV(csvText);
+
+          // Gate 1: the file must actually have columns. An empty file, or one
+          // whose contents aren't comma-separated, produces no usable headers.
+          if (headers.length === 0 || (headers.length === 1 && !headers[0])) {
+            setImportError({
+              title: "This file appears to be empty",
+              detail:
+                "We couldn't read any columns. Export your list as a comma-separated .csv file and re-import.",
+            });
             return;
           }
 
-          // Extract profileUrl column index
+          // Gate 2: columns named exactly "profileurl" and "name" are both
+          // required. Report whichever is missing and show the columns we DID
+          // find so the user can rename the right ones.
+          const missingColumns = REQUIRED_COLUMNS.filter(
+            (col) => !headers.includes(col),
+          );
+          if (missingColumns.length > 0) {
+            const missingList = missingColumns
+              .map((c) => `"${c}"`)
+              .join(" and ");
+            setImportError({
+              title:
+                missingColumns.length === 1
+                  ? `No ${missingList} column found`
+                  : `Missing required columns: ${missingList}`,
+              detail:
+                'Your file must have both a "profileurl" and a "name" column (all lowercase, no spaces). Rename the matching columns and re-import.',
+              columns: originalHeaders,
+            });
+            return;
+          }
+
+          // Gate 3: header row is fine, but there are no data rows to import.
+          if (rows.length === 0) {
+            setImportError({
+              title: "No data rows found",
+              detail:
+                "This file only has a header row. Add at least one profile and re-import.",
+            });
+            return;
+          }
+
+          // Extract required column indices
           const profileUrlIndex = headers.findIndex((h) => h === "profileurl");
+          const nameIndex = headers.findIndex((h) => h === "name");
+          let skippedCount = 0;
           const profilesFromCSV = rows
             .map((row, idx) => {
               const profileUrl = row[profileUrlIndex]?.trim();
-              if (!profileUrl) return null;
+              const name = row[nameIndex]?.trim();
+              // Both profileurl and name are mandatory — skip rows missing
+              // either so we never send a blank-name profile to the backend.
+              if (!profileUrl || !name) {
+                skippedCount++;
+                return null;
+              }
 
               return {
                 profileUrl,
-                name: "",
+                name,
                 title: "",
                 company: "",
                 location: "",
@@ -455,10 +524,14 @@ export default function ExploreTab({
             })
             .filter(Boolean);
 
+          // Gate 4: the columns exist but no row had BOTH a profileurl and a
+          // name filled in.
           if (profilesFromCSV.length === 0) {
-            onToast({
-              tone: "warn",
-              text: "No valid profile URLs found in CSV",
+            setImportError({
+              title: "No valid rows to import",
+              detail: `None of the ${rows.length} row${
+                rows.length === 1 ? "" : "s"
+              } had both a "profileurl" and a "name" filled in. Complete those two columns and re-import.`,
             });
             return;
           }
@@ -467,9 +540,14 @@ export default function ExploreTab({
           setEnrichedProfiles(profilesFromCSV);
           setIsEnrichmentMode(true);
 
+          // Report partial success: tell the user how many rows were dropped
+          // for a missing URL or name, instead of silently importing fewer.
           onToast({
             tone: "ok",
-            text: `✓ Imported ${profilesFromCSV.length} profiles from CSV`,
+            text:
+              skippedCount > 0
+                ? `✓ Imported ${profilesFromCSV.length} profiles · skipped ${skippedCount} missing URL or name`
+                : `✓ Imported ${profilesFromCSV.length} profiles from CSV`,
           });
 
           // Auto-save immediately. Forward the pinned `targetSession` so the
@@ -477,7 +555,11 @@ export default function ExploreTab({
           // `session` happened to be when openEnrichFileDialog was defined.
           await saveEnrichedProfiles(profilesFromCSV, targetSession);
         } catch (error) {
-          onToast({ tone: "warn", text: "Error parsing CSV file" });
+          setImportError({
+            title: "Couldn't parse the CSV",
+            detail:
+              "The file may be corrupted or not a valid CSV. Re-export it as a comma-separated .csv and try again.",
+          });
           console.error("CSV parse error:", error);
         }
       };
@@ -511,14 +593,37 @@ export default function ExploreTab({
         key: "name",
         header: "Name",
         minWidth: 150,
-        render: (p) => (
-          <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-            <span style={{ fontWeight: 500 }}>{p.name}</span>
-            {p.connectionDegree != null && (
-              <ConnectionDegreeBadge degree={p.connectionDegree} />
-            )}
-          </div>
-        ),
+        render: (p) => {
+          const hasMeta = p.connectionDegree != null || p.profileUrl;
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <span style={{ fontWeight: 500, lineHeight: 1.3 }}>
+                {p.name}
+              </span>
+              {hasMeta && (
+                <span
+                  style={{ display: "flex", alignItems: "center", gap: 8 }}
+                >
+                  {p.connectionDegree != null && (
+                    <ConnectionDegreeBadge degree={p.connectionDegree} />
+                  )}
+                  {p.profileUrl && (
+                    <button
+                      className="name-open-link"
+                      title="Open profile"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        chrome.tabs.create({ url: p.profileUrl });
+                      }}
+                    >
+                      <I.External />
+                    </button>
+                  )}
+                </span>
+              )}
+            </div>
+          );
+        },
       },
       {
         key: "title",
@@ -557,11 +662,9 @@ export default function ExploreTab({
         minWidth: 120,
         cellStyle: { fontFamily: "var(--font-mono)", fontSize: 11 },
         render: (p) =>
-          placeholder(
-            p.email
-              ? p.email.substring(0, 30) + (p.email.length > 30 ? "…" : "")
-              : "",
-          ),
+          p.email
+            ? p.email.substring(0, 30) + (p.email.length > 30 ? "…" : "")
+            : lockedCell(),
       },
       {
         key: "phone",
@@ -569,11 +672,9 @@ export default function ExploreTab({
         minWidth: 120,
         cellStyle: { fontFamily: "var(--font-mono)", fontSize: 11 },
         render: (p) =>
-          placeholder(
-            p.phone
-              ? p.phone.substring(0, 20) + (p.phone.length > 20 ? "…" : "")
-              : "",
-          ),
+          p.phone
+            ? p.phone.substring(0, 20) + (p.phone.length > 20 ? "…" : "")
+            : lockedCell(),
       },
       {
         key: "currentCompany",
@@ -595,49 +696,6 @@ export default function ExploreTab({
             {p.skills?.length || 0}
           </span>
         ),
-      },
-      {
-        key: "_captureStatus",
-        header: "Status",
-        width: 80,
-        align: "center",
-        render: (p) => {
-          const status = p._captureStatus || "none";
-          const icon =
-            status === "capturing" ? (
-              <I.Spinner />
-            ) : status === "captured" ? (
-              "✓"
-            ) : (
-              "–"
-            );
-          const color =
-            status === "captured"
-              ? "var(--accent-good)"
-              : status === "capturing"
-                ? "var(--accent)"
-                : "var(--ink-3)";
-          return <span style={{ color, fontWeight: 500 }}>{icon}</span>;
-        },
-      },
-      {
-        key: "actions",
-        header: "",
-        width: 50,
-        align: "center",
-        render: (p) =>
-          p.profileUrl ? (
-            <button
-              className="btn-icon"
-              title="Open profile"
-              onClick={(e) => {
-                e.stopPropagation();
-                chrome.tabs.create({ url: p.profileUrl });
-              }}
-            >
-              <I.External />
-            </button>
-          ) : null,
       },
     ].filter(
       (col) =>
@@ -750,7 +808,7 @@ export default function ExploreTab({
                   disabled={pageState === "off"}
                   title="Import CSV and enrich existing profile data"
                 >
-                  <I.Upload /> Enrich
+                  <I.Upload /> Import
                 </button>
               </div>
             ) : (
@@ -781,20 +839,19 @@ export default function ExploreTab({
             onRowClick={toggle}
             toolbar={
               <>
-                <CaptureDetailsButton
-                  count={selectedIds.size}
-                  active={isVisiting}
-                  onClick={handleStartDetailCapture}
-                  onStop={handleStopDetailCapture}
-                  disabled={selectedIds.size === 0 || isCapturing}
-                  title={
-                    selectedIds.size === 0
-                      ? "Select profiles to capture details"
-                      : isCapturing
-                        ? "Stop capture before capturing details"
-                        : `Capture details for ${selectedIds.size} selected profile${selectedIds.size === 1 ? "" : "s"}`
-                  }
-                />
+                <span
+                  className="tip-host"
+                  data-tip="The feature works best with sales navigator"
+                >
+                  <CaptureDetailsButton
+                    count={selectedIds.size}
+                    active={isVisiting}
+                    onClick={handleStartDetailCapture}
+                    onStop={handleStopDetailCapture}
+                    disabled={selectedIds.size === 0 || isCapturing}
+                    showInfoIcon
+                  />
+                </span>
                 <DownloadCsvButton
                   filename={session?.name}
                   disabled={count === 0}
@@ -844,6 +901,43 @@ export default function ExploreTab({
         </div>
       </div>
 
+      {/* Import error dialog ------------------------------------------ */}
+      {importError && (
+        <div className="modal-overlay" onClick={() => setImportError(null)}>
+          <div
+            className="modal import-error-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="import-error-title">
+              <I.AlertCircle /> {importError.title}
+            </div>
+            <p className="import-error-detail">{importError.detail}</p>
+            {importError.columns?.length > 0 && (
+              <div className="import-error-columns">
+                <span className="import-error-columns-label">
+                  Columns in your file:
+                </span>
+                <div className="import-error-chips">
+                  {importError.columns.map((col, i) => (
+                    <code key={i} className="import-error-chip">
+                      {col || "(blank)"}
+                    </code>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="modal-actions" style={{ marginTop: 16 }}>
+              <button
+                className="btn btn-primary"
+                onClick={() => setImportError(null)}
+              >
+                Got it
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* New session dialog ------------------------------------------- */}
       {newSessionDialog && (
         <div
@@ -878,6 +972,43 @@ export default function ExploreTab({
               </button>
               <button className="btn btn-primary" onClick={confirmNewSession}>
                 <I.Play /> Create &amp; capture
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Sales Navigator recommendation warning ----------------------- */}
+      {salesNavWarning && (
+        <div className="modal-overlay" onClick={() => setSalesNavWarning(false)}>
+          <div
+            className="modal sn-warning-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sn-warning-icon">
+              <I.Info />
+            </div>
+            <h3>Selected rows are LinkedIn-only</h3>
+            <p>
+              None of the selected profiles are from Sales Navigator. Detail
+              capture still runs, but it works best with Sales Navigator
+              profiles — you may get richer data there.
+            </p>
+            <div className="modal-actions">
+              <button
+                className="btn"
+                onClick={() => setSalesNavWarning(false)}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn-info"
+                onClick={() => {
+                  setSalesNavWarning(false);
+                  runDetailCapture();
+                }}
+              >
+                <I.Bolt /> Capture anyway
               </button>
             </div>
           </div>
@@ -951,6 +1082,20 @@ function hashHue(s = "") {
 function placeholder(value) {
   if (!value) return <span style={{ color: "var(--ink-3)" }}>–</span>;
   return value;
+}
+
+// Shown in the Email/Phone cells when the backend has no value: a muted lock
+// icon indicating the field is unavailable rather than an empty dash.
+function lockedCell() {
+  return (
+    <span
+      className="locked-cell"
+      title="No data available"
+      aria-label="No data available"
+    >
+      <I.Lock />
+    </span>
+  );
 }
 
 // Renders the latest company from `experiences` with a hover tooltip listing

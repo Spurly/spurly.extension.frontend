@@ -19,6 +19,7 @@ import ConnectTab from "./tabs/ConnectTab.jsx";
 import { useSessions } from "sessions/hooks/useSessions.js";
 import { useProfileCapture } from "explore/hooks/useProfileCapture.js";
 import { useToasts } from "core/hooks/useToasts.js";
+import { classifyLinkedInUrl } from "explore/gateways/scrapers/pageDetection.js";
 
 export default function Popup() {
   const [tab, setTab] = useState("explore");
@@ -58,18 +59,37 @@ export default function Popup() {
     onRefreshSessions: refreshSessionList,
   });
 
-  // Detect which LinkedIn page (if any) the active tab is on.
+  // Detect which LinkedIn page (if any) the active tab is on. Re-syncs on
+  // in-tab (SPA) navigation and tab switches so the banner + Capture button
+  // stay accurate without a manual reload. Returns 'sales-navigator' |
+  // 'linkedin' | 'off' via the shared URL classifier.
   useEffect(() => {
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      const url = tabs?.[0]?.url || "";
-      if (url.includes("/sales/")) {
-        setPageState("sales-navigator");
-      } else if (url.includes("linkedin.com")) {
-        setPageState("linkedin");
-      } else {
-        setPageState("off");
-      }
-    });
+    let cancelled = false;
+
+    const syncPageState = () => {
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        if (cancelled) return;
+        setPageState(classifyLinkedInUrl(tabs?.[0]?.url || ""));
+      });
+    };
+
+    syncPageState();
+
+    const onUpdated = (_tabId, changeInfo, updatedTab) => {
+      // Only react when the *active* tab's URL changes (covers LinkedIn's
+      // client-side route changes, which fire onUpdated with changeInfo.url).
+      if (updatedTab?.active && changeInfo.url) syncPageState();
+    };
+    const onActivated = () => syncPageState();
+
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs.onActivated.addListener(onActivated);
+
+    return () => {
+      cancelled = true;
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      chrome.tabs.onActivated.removeListener(onActivated);
+    };
   }, [tab]);
 
   const onCreate = async (name) => {

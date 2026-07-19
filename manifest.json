@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Spurly",
-  "version": "1.0.9",
+  "version": "1.1.1",
   "description": "Sales outreach tool for LinkedIn. Lead profiles, organize sessions, and send personalized InMails and connection requests.",
   "permissions": ["activeTab", "storage", "tabs", "sidePanel"],
   "host_permissions": [
