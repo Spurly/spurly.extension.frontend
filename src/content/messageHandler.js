@@ -7,8 +7,14 @@ import { MESSAGE_TYPES } from 'shared/constants/messages';
 import { extractAndNotify } from 'explore/controllers/extraction.controller';
 import { clearProfiles } from 'explore/gateways/profile-store.gateway';
 import { scrapeProfileData, prepareProfilePage } from 'explore/gateways/scraper.gateway';
-import { sendInmail } from 'reachOut/gateways/reachout.gateway';
+import {
+  sendInmail,
+  getMessageTarget,
+  sendOnMessagingPage,
+} from 'reachOut/gateways/reachout.gateway';
 import { sendConnect } from 'connect/gateways/connect.gateway';
+import { togglePanel } from 'people/content/panelController';
+import { harvestConnections } from 'people/content/connectionsHarvest';
 
 let abortController = null;
 let isCapturing = false;
@@ -162,6 +168,57 @@ async function handleSendInmail(message, sendResponse) {
 }
 
 /**
+ * Handles GET_MESSAGE_TARGET
+ * Reports where this profile's Message trigger points, WITHOUT clicking it, so
+ * the background can navigate straight to the messaging page. Clicking is what
+ * fails in a hidden tab — the compose overlay it's supposed to open mounts via
+ * requestAnimationFrame, which Chrome suspends in background tabs.
+ */
+function handleGetMessageTarget(sendResponse) {
+  try {
+    sendResponse(getMessageTarget());
+  } catch (error) {
+    console.error('[Spurly] Message target read error:', error);
+    sendResponse({ href: null, error: error.message });
+  }
+}
+
+/**
+ * Handles SEND_ON_MESSAGING_PAGE
+ * Runs on the messaging page the background navigated to. The recipient is
+ * already fixed by that URL, so this only fills the body and submits.
+ */
+async function handleSendOnMessagingPage(message, sendResponse) {
+  try {
+    const result = await sendOnMessagingPage({
+      subject: message.subject,
+      body: message.body,
+    });
+    sendResponse(result);
+  } catch (error) {
+    sendResponse({ success: false, error: error.message });
+  }
+}
+
+/**
+ * Handles HARVEST_CONNECTIONS message
+ * Reads the user's own connections list so the backend can flip
+ * connectionDegree to 1 for anyone they invited who now appears there.
+ */
+async function handleHarvestConnections(message, sendResponse) {
+  try {
+    const result = await harvestConnections({ since: message.since });
+    // `ok:false` means the page redirected, hadn't rendered, or navigated away
+    // mid-scroll. Surface it as a failure so the caller discards the run —
+    // an empty read must never be mistaken for "nobody accepted".
+    sendResponse({ success: result.ok, error: result.reason, ...result });
+  } catch (error) {
+    console.error('[Spurly] Connections harvest error:', error);
+    sendResponse({ success: false, error: error.message });
+  }
+}
+
+/**
  * Main message listener setup
  */
 export function setupMessageListener() {
@@ -194,6 +251,24 @@ export function setupMessageListener() {
       case MESSAGE_TYPES.SEND_CONNECT:
         handleSendConnect(message, sendResponse);
         return true;
+
+      case MESSAGE_TYPES.GET_MESSAGE_TARGET:
+        handleGetMessageTarget(sendResponse);
+        break;
+
+      case MESSAGE_TYPES.SEND_ON_MESSAGING_PAGE:
+        handleSendOnMessagingPage(message, sendResponse);
+        return true; // Keep channel open for async response
+
+      case MESSAGE_TYPES.HARVEST_CONNECTIONS:
+        handleHarvestConnections(message, sendResponse);
+        return true; // Keep channel open for async response
+
+      case MESSAGE_TYPES.TOGGLE_PANEL:
+        // Toolbar icon → background → here. Toggle the in-page overlay.
+        togglePanel();
+        sendResponse({ success: true });
+        break;
 
       default:
         console.warn('[LinkedIn Capture] Unknown action:', message.action);

@@ -11,16 +11,18 @@
  *                     └─►  LINKEDIN_SEARCH  ──►  ../scrapers/linkedin/*
  */
 
-import { detectPageType, PAGE_TYPES } from './scrapers/pageDetection';
+import { detectPageType, isConnectionsPage, PAGE_TYPES } from './scrapers/pageDetection';
 
 import * as salesNavCard from './scrapers/salesNavigator/cardScraper';
 import * as linkedinCard from './scrapers/linkedin/cardScraper';
+import * as linkedinConnectionsCard from './scrapers/linkedin/connectionsScraper';
 import * as salesNavDetail from './scrapers/salesNavigator/detailScraper';
 import * as linkedinDetail from './scrapers/linkedin/detailScraper';
 
 /** Picks the card scraper module for the current page. */
 function cardScraper() {
-  return detectPageType() === PAGE_TYPES.SALES_NAVIGATOR ? salesNavCard : linkedinCard;
+  if (detectPageType() === PAGE_TYPES.SALES_NAVIGATOR) return salesNavCard;
+  return isConnectionsPage() ? linkedinConnectionsCard : linkedinCard;
 }
 
 /** Picks the detail scraper module for the current page. */

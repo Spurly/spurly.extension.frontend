@@ -11,6 +11,10 @@ export const STORAGE_KEYS = {
   SELECTION_BY_SESSION: 'selectionBySession',
   TEMPLATES: 'templates',
 
+  // People (flat, session-free checkbox capture)
+  LINKEDIN_TOGGLE_ENABLED: 'linkedInToggleEnabled',
+  STAGED_PEOPLE: 'stagedPeople',
+
   // Legacy (pre-v2). Read once during migration, then removed.
   LEGACY_PROFILES: 'profiles',
   LEGACY_LAST_UPDATED: 'lastUpdated',

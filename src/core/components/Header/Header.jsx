@@ -1,96 +1,64 @@
 /**
- * Header — window dots, session selector, tab bar with sliding pill.
+ * Header — Spurly logo on the left, actions (credits, user, close) on the
+ * right. No tabs: the panel is capture-only now.
  */
-import React, { useRef, useEffect, useState } from "react";
+import React, { useState } from "react";
 import * as I from "../Icon/Icon.jsx";
-import SessionSelector from "../SessionSelector/SessionSelector.jsx";
 import { useAuth } from "shared/auth/hooks/useAuth";
 import { useCredits } from "shared/features/credits/hooks/useCredits";
+import { WEB_DASHBOARD_PEOPLE_URL } from "shared/constants/api.js";
 
-const TABS = [
-  { id: "explore", label: "Explore", icon: "Compass" },
-  { id: "connect", label: "Connect", icon: "Plus" },
-  { id: "reach", label: "Message", icon: "Send" },
-];
+/**
+ * Open the web dashboard in a new foreground tab.
+ *
+ * `chrome.tabs.create` is the right call here and defaults to active:true, so
+ * the tab comes to the front. The window.open fallback exists because this
+ * component also renders inside the LinkedIn overlay iframe — chrome APIs are
+ * present there today, but a panel that silently does nothing when they aren't
+ * is worse than one that opens a plain tab. Same shape as openWebSignup in
+ * LoginScreen.
+ */
+function openDashboard() {
+  try {
+    if (typeof chrome !== "undefined" && chrome.tabs && chrome.tabs.create) {
+      chrome.tabs.create({ url: WEB_DASHBOARD_PEOPLE_URL, active: true });
+      return;
+    }
+  } catch (_) {
+    // fall through to window.open
+  }
+  window.open(WEB_DASHBOARD_PEOPLE_URL, "_blank", "noopener");
+}
 
-export default function Header({
-  tab,
-  setTab,
-  captureCount,
-  selectedCount,
-  sessions,
-  currentId,
-  counts,
-  onSwitch,
-  onRename,
-  onDelete,
-  onCreate,
-}) {
-  const ref = useRef(null);
-  const [pill, setPill] = useState({ left: 0, width: 0 });
+export default function Header() {
   const { user, handleLogout } = useAuth();
   const { balance, isLoading: creditsLoading } = useCredits();
   const [showLogoutMenu, setShowLogoutMenu] = useState(false);
 
-  useEffect(() => {
-    if (!ref.current) return;
-    const idx = TABS.findIndex((t) => t.id === tab);
-    const tabsEls = ref.current.querySelectorAll("[data-tab]");
-    const el = tabsEls[idx];
-    if (el) {
-      const r = el.getBoundingClientRect();
-      const pr = ref.current.getBoundingClientRect();
-      setPill({ left: r.left - pr.left, width: r.width });
-    }
-  }, [tab, captureCount, selectedCount]);
-
   return (
     <div className="hdr">
-      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-        <SessionSelector
-          sessions={sessions}
-          currentId={currentId}
-          counts={counts}
-          onSwitch={onSwitch}
-          onRename={onRename}
-          onDelete={onDelete}
-          onCreate={onCreate}
-        />
-      </div>
-
-      <div className="tabs" ref={ref}>
-        <div
-          className="tab-pill"
-          style={{ left: pill.left, width: pill.width }}
-        />
-        {TABS.map((t) => {
-          const Icon = I[t.icon];
-          const badge =
-            t.id === "explore"
-              ? captureCount
-              : t.id === "reach"
-                ? selectedCount
-                : 0;
-          return (
-            <button
-              key={t.id}
-              data-tab={t.id}
-              className="tab"
-              data-active={tab === t.id}
-              onClick={() => setTab(t.id)}
-            >
-              <Icon />
-              <span>{t.label}</span>
-              {badge > 0 && <span className="badge">{badge}</span>}
-            </button>
-          );
-        })}
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div className="session-icon">
+          <I.Logo />
+        </div>
+        <span style={{ fontWeight: 700, fontSize: 15 }}>Spurly</span>
       </div>
 
       <div className="hdr-actions">
         {user && (
           <>
-            {/* Credit Balance Display */}
+            {/* Sits left of the credits chip. Icon-only to keep the header
+                usable at the overlay's narrow width, so the accessible name
+                has to come from the label attributes rather than the content. */}
+            <button
+              className="dashboard-link-btn"
+              onClick={openDashboard}
+              title="Open your Spurly dashboard"
+              aria-label="Open your Spurly dashboard in a new tab"
+            >
+              <I.External />
+            </button>
+
             <div className="credit-balance">
               <I.Zap />
               <span className="credit-value">
@@ -133,6 +101,23 @@ export default function Header({
             </div>
           </>
         )}
+
+        {/* Close the in-page overlay (posts to the parent content-script frame,
+            which slides the panel away). No-op when not embedded. */}
+        <button
+          className="panel-close-btn"
+          title="Close"
+          aria-label="Close Spurly"
+          onClick={() => {
+            try {
+              window.parent?.postMessage({ type: "SPURLY_CLOSE_PANEL" }, "*");
+            } catch (_) {
+              /* not embedded */
+            }
+          }}
+        >
+          <I.X />
+        </button>
       </div>
     </div>
   );

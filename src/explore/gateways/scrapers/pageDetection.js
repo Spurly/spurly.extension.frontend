@@ -65,4 +65,57 @@ export function isLinkedInSearch() {
   return detectPageType() === PAGE_TYPES.LINKEDIN_SEARCH;
 }
 
+/**
+ * The user's own connections list. It's regular LinkedIn (so not a separate
+ * PAGE_TYPE), but its rows are shaped differently enough from search results
+ * that the card scraper routes to a dedicated module for it.
+ * @param {string} [url]
+ * @returns {boolean}
+ */
+export function isConnectionsPage(url = window.location.href) {
+  try {
+    return /^\/mynetwork\/invite-connect\/connections(\/|$)/.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether the current page actually renders a list of person cards the
+ * checkbox/actions-bar injector can attach to: LinkedIn people search,
+ * connections / "People you may know", a company's people tab, or Sales
+ * Navigator search & saved lists.
+ *
+ * Everything else on linkedin.com (feed, messaging, notifications, a single
+ * profile page, Sales Nav home) has no such list — the card selectors
+ * (`[role="listitem"]` + an `/in/` link) are generic enough to also match
+ * unrelated elements there (e.g. a feed post's author link), which mis-fires
+ * the injector outside of list pages. Gate on the URL so it only ever runs
+ * where a real result list exists.
+ * @param {string} [url]
+ * @returns {boolean}
+ */
+export function isPeopleListPage(url = window.location.href) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+
+  const host = parsed.hostname;
+  const isLinkedIn = host === 'linkedin.com' || host.endsWith('.linkedin.com');
+  if (!isLinkedIn) return false;
+
+  const path = parsed.pathname;
+  if (path.startsWith('/sales/')) {
+    return /^\/sales\/(search|lists)(\/|$)/.test(path);
+  }
+  return (
+    /^\/search\/results\/people(\/|$)/.test(path) ||
+    /^\/mynetwork(\/|$)/.test(path) ||
+    /^\/company\/[^/]+\/people(\/|$)/.test(path)
+  );
+}
+
 export { PAGE_TYPES };

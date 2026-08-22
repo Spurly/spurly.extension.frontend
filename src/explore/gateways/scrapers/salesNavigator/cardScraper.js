@@ -9,6 +9,7 @@
  */
 
 import { SELECTORS, CARD_SELECTORS, NAME_SELECTORS, PAGINATION } from './selectors';
+import { normalizeProfileUrl } from '../profileUrl';
 
 /**
  * Finds all lead cards on the current Sales Navigator page.
@@ -165,16 +166,16 @@ export function extractConnectionDegree(card) {
 
 /**
  * Cleans profile URL by removing embedded tracking parameters.
+ *
+ * Delegates to the shared normalizer. The previous local version returned
+ * anything that wasn't a `/sales/lead/` url VERBATIM — so a Sales Nav card
+ * linking to a regular `/in/` profile was stored with its `?trk=…` tracking
+ * params attached, which meant the same person captured twice (different
+ * tracking params) became two rows, and never matched the same person
+ * captured from regular LinkedIn.
  */
 function cleanProfileUrl(url) {
-  if (!url) return '';
-
-  if (url.includes('/sales/lead/')) {
-    const match = url.match(/https:\/\/www\.linkedin\.com\/sales\/lead\/[^,]+/);
-    return match ? match[0] : '';
-  }
-
-  return url;
+  return normalizeProfileUrl(url);
 }
 
 /**

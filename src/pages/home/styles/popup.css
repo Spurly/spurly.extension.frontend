@@ -45,6 +45,18 @@
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Aliases used by MessageTemplatesModal.css and the pagination footer.
+     These were referenced in ~20 places but never declared, so every rule
+     using them resolved to nothing — template cards rendered with no
+     background or border, and the pagination footer had no top rule. Mapped
+     onto the existing palette rather than introducing new colours. */
+  --surface-0: var(--bg-1);
+  --surface-1: var(--bg-2);
+  --surface-2: var(--line);
+  --surface-3: var(--line-strong);
+  --border: var(--line);
+  --primary-color: var(--accent);
 }
 
 * {
@@ -508,10 +520,40 @@ textarea {
   gap: 8px;
 }
 
+/* ----- Dashboard link (left of the credits chip) -----
+   Square icon button sized to the credits chip's height so the header reads as
+   one row of controls rather than a button next to a pill. */
+.dashboard-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+.dashboard-link-btn:hover {
+  color: var(--ink-0);
+  border-color: var(--line-strong);
+}
+.dashboard-link-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.dashboard-link-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
 /* ----- Tab bar ----- */
 .tabs {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 4px;
   padding: 4px;
   border-radius: 999px;
@@ -519,19 +561,33 @@ textarea {
   border: 1px solid var(--line);
   backdrop-filter: blur(20px);
   position: relative;
+  width: 100%;
+  min-width: 0;
 }
+/* Each tab takes an equal slice of the bar so the labels stay evenly spaced
+   (and the sliding pill lands on a consistent width) at any panel width. */
 .tab {
   position: relative;
   z-index: 1;
-  padding: 8px 18px;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 10px;
   font-size: 13px;
   font-weight: 500;
+  line-height: 1;
   color: var(--ink-2);
   border-radius: 999px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 6px;
   transition: color 250ms var(--ease);
+}
+.tab > span:not(.badge) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tab:hover {
   color: var(--ink-0);
@@ -542,9 +598,12 @@ textarea {
 .tab svg {
   width: 14px;
   height: 14px;
+  flex: 0 0 auto;
+  display: block;
   opacity: 0.85;
 }
 .tab .badge {
+  flex: 0 0 auto;
   font-family: var(--font-mono);
   font-size: 10px;
   background: rgba(255, 255, 255, 0.1);
@@ -761,9 +820,15 @@ textarea {
     transform 140ms var(--ease);
   z-index: 60;
 }
-.tip-host:hover::after {
+.tip-host:hover::after,
+.tip-host:focus-visible::after {
   opacity: 1;
   transform: translateY(0);
+}
+/* Anchor to the host's left edge instead — for tips near the panel's left side. */
+.tip-host--left::after {
+  right: auto;
+  left: 0;
 }
 
 .btn-primary {
@@ -2453,6 +2518,90 @@ textarea {
   padding: 12px 14px;
   color: var(--ink-1);
   vertical-align: middle;
+}
+
+/* ----- Outreach send timeline (FlowNode) -----
+   A dot per recipient row connected by a vertical line to the row above/
+   below, so a running send reads as one continuous pipeline rather than an
+   isolated status cell per row. */
+.flow-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  z-index: 1;
+  box-sizing: border-box;
+}
+.flow-dot--queued,
+.flow-dot--idle {
+  width: 8px;
+  height: 8px;
+  background: var(--line-strong);
+}
+.flow-dot--active {
+  background: var(--accent);
+  box-shadow: 0 0 0 0 var(--accent-soft, rgba(79, 172, 254, 0.5));
+  animation: flow-pulse 1.1s ease-out infinite;
+}
+.flow-dot--sent {
+  background: var(--good);
+}
+.flow-dot--failed {
+  background: var(--danger);
+}
+.flow-dot--sent svg,
+.flow-dot--failed svg {
+  stroke: #fff;
+}
+
+.flow-line {
+  position: absolute;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+}
+.flow-line--queued,
+.flow-line--idle {
+  background: var(--line-strong);
+}
+.flow-line--active {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    var(--accent) 0 4px,
+    transparent 4px 10px
+  );
+  background-size: 2px 20px;
+  animation: flow-dash 0.6s linear infinite;
+}
+.flow-line--sent {
+  background: var(--good);
+}
+.flow-line--failed {
+  background: var(--danger);
+}
+
+@keyframes flow-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(79, 172, 254, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 7px rgba(79, 172, 254, 0);
+  }
+}
+@keyframes flow-dash {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 0 20px;
+  }
 }
 
 /* ----- Credit Balance ----- */

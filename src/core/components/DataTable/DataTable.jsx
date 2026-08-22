@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import Checkbox from './Checkbox/Checkbox.jsx';
 import SearchBar from './SearchBar/SearchBar.jsx';
+import Pagination from './Pagination/Pagination.jsx';
 
 /**
  * Reusable data table.
@@ -16,9 +17,26 @@ import SearchBar from './SearchBar/SearchBar.jsx';
  *   onToggleAllVisible — (visibleRows, allCurrentlySelected) => void
  *
  *   searchKeys      — array of column keys/accessor strings to search across
+ *                     (client-side filter; omit when searching server-side)
  *   searchPlaceholder — string
+ *   searchValue     — controlled search text (server-side search)
+ *   onSearchChange  — (text) => void; when provided, search is NOT filtered locally
  *
+ *   toolbarStart    — ReactNode rendered to the LEFT of search (e.g. a filter control)
  *   toolbar         — ReactNode rendered to the right of search (action buttons, etc.)
+ *
+ *   fixedLayout     — `table-layout: fixed`, so declared column widths are
+ *                     respected and long cell text can ellipsis instead of
+ *                     stretching the table past its container (needed in the
+ *                     narrow side panel)
+ *   pagination      — optional server-side paging:
+ *                     { currentPage, totalPages, pageSize, onPageChange, onPageSizeChange }
+ *   locked          — when true, selection + search + paging are frozen (a send is
+ *                     running). Rows stay visible so progress can be watched.
+ *   isRowSelectable — (row) => boolean; rows returning false are skipped by the
+ *                     select-all checkbox but remain individually clickable
+ *                     (used to keep already-contacted people out of a bulk send
+ *                     without preventing a deliberate re-send)
  *
  *   emptyState      — ReactNode | ({ totalCount, hasQuery }) => ReactNode
  *   maxHeight       — string for the scroll container
@@ -37,20 +55,38 @@ export default function DataTable({
 
   searchKeys,
   searchPlaceholder = 'Search…',
+  searchValue,
+  onSearchChange,
 
+  toolbarStart,
   toolbar,
+
+  pagination,
+  locked = false,
+  isRowSelectable,
+  fixedLayout = false,
 
   emptyState,
   maxHeight,
   onRowClick,
   rowClassName,
 }) {
-  const [query, setQuery] = useState('');
+  const [internalQuery, setInternalQuery] = useState('');
 
-  const hasSearch = Array.isArray(searchKeys) && searchKeys.length > 0;
+  // Controlled (server-side) search when onSearchChange is supplied, otherwise
+  // the original uncontrolled client-side filter.
+  const isControlledSearch = typeof onSearchChange === 'function';
+  const query = isControlledSearch ? (searchValue ?? '') : internalQuery;
+  const setQuery = isControlledSearch ? onSearchChange : setInternalQuery;
+
+  const hasSearch =
+    isControlledSearch || (Array.isArray(searchKeys) && searchKeys.length > 0);
 
   const visibleRows = useMemo(() => {
-    if (!hasSearch || !query.trim()) return data;
+    // Server-side search already returned the right rows — don't filter again.
+    if (isControlledSearch) return data;
+    if (!Array.isArray(searchKeys) || searchKeys.length === 0) return data;
+    if (!query.trim()) return data;
     const q = query.trim().toLowerCase();
     return data.filter((row) =>
       searchKeys
@@ -58,16 +94,29 @@ export default function DataTable({
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q))
     );
-  }, [data, hasSearch, query, searchKeys]);
+  }, [data, isControlledSearch, query, searchKeys]);
+
+  const canSelectRow = (row) =>
+    typeof isRowSelectable === 'function' ? isRowSelectable(row) : true;
+
+  const selectableRows = useMemo(
+    () => visibleRows.filter(canSelectRow),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [visibleRows, isRowSelectable]
+  );
 
   const allVisibleSelected =
     selectable &&
-    visibleRows.length > 0 &&
+    selectableRows.length > 0 &&
     selectedIds &&
-    visibleRows.every((row) => selectedIds.has(getRowId(row)));
+    selectableRows.every((row) => selectedIds.has(getRowId(row)));
 
   const toggleAll = () => {
-    onToggleAllVisible?.(visibleRows, allVisibleSelected);
+    if (locked) return;
+    // Only ever hands back the rows that are actually selectable, so callers
+    // never have to re-filter (this is what keeps already-contacted people out
+    // of a select-all).
+    onToggleAllVisible?.(selectableRows, allVisibleSelected);
   };
 
   const renderEmpty = () => {
@@ -86,33 +135,56 @@ export default function DataTable({
   };
 
   return (
-    <div className="data-table">
+    <div className="data-table" data-locked={locked || undefined}>
+      {/* Skipped entirely when there's nothing in it — an empty toolbar still
+          renders its own padding/border and reads as a broken blank strip. */}
+      {(toolbarStart || hasSearch || toolbar) && (
       <div className="list-toolbar">
+        {toolbarStart}
         {hasSearch && (
           <SearchBar
             value={query}
-            onChange={setQuery}
+            onChange={locked ? () => {} : setQuery}
             placeholder={searchPlaceholder}
-            style={{ flex: 1 }}
+            style={{ flex: 1, ...(locked ? { opacity: 0.5, pointerEvents: 'none' } : null) }}
           />
         )}
 
         {toolbar}
       </div>
+      )}
 
       {visibleRows.length === 0 ? (
         renderEmpty()
       ) : (
         <div
           className="data-table-scroll"
-          style={{ overflowX: 'auto', overflowY: 'auto', ...(maxHeight ? { maxHeight } : null) }}
+          style={{
+            // With a fixed layout the table always fits its container, so a
+            // horizontal scrollbar would only ever be dead chrome.
+            overflowX: fixedLayout ? 'hidden' : 'auto',
+            overflowY: 'auto',
+            ...(maxHeight ? { maxHeight } : null),
+          }}
         >
-          <table className="data-table-table">
+          <table
+            className="data-table-table"
+            style={fixedLayout ? { tableLayout: 'fixed' } : undefined}
+          >
             <thead>
               <tr>
                 {selectable && (
                   <th style={{ width: 40, textAlign: 'left' }}>
-                    <Checkbox checked={!!allVisibleSelected} onChange={toggleAll} />
+                    <Checkbox
+                      checked={!!allVisibleSelected}
+                      onChange={toggleAll}
+                      style={locked ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+                      title={
+                        locked
+                          ? 'Sending — selection is locked'
+                          : 'Select all (skips already-contacted people)'
+                      }
+                    />
                   </th>
                 )}
                 {columns.map((col) => (
@@ -142,14 +214,28 @@ export default function DataTable({
                     key={id ?? rowIndex}
                     data-selected={isSelected}
                     className={computedClassName}
-                    onClick={onRowClick ? () => onRowClick(row) : undefined}
-                    style={{ cursor: onRowClick ? 'pointer' : 'default' }}
+                    onClick={onRowClick && !locked ? () => onRowClick(row) : undefined}
+                    style={{ cursor: onRowClick && !locked ? 'pointer' : 'default' }}
                   >
                     {selectable && (
                       <td onClick={(e) => e.stopPropagation()}>
                         <Checkbox
                           checked={!!isSelected}
-                          onChange={() => onToggleRow?.(row)}
+                          onChange={() => {
+                            // Only `locked` blocks a click. A row excluded from
+                            // select-all can still be picked deliberately —
+                            // the guard is a nudge, not a wall.
+                            if (locked) return;
+                            onToggleRow?.(row);
+                          }}
+                          style={locked ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+                          title={
+                            locked
+                              ? 'Sending — selection is locked'
+                              : !canSelectRow(row)
+                                ? 'Select-all skips this one, but you can still include it'
+                                : undefined
+                          }
                         />
                       </td>
                     )}
@@ -177,6 +263,20 @@ export default function DataTable({
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Server-side paging. Frozen mid-send so the rows being worked on can't
+          slide out from under the progress display. */}
+      {pagination && (
+        <div style={locked ? { opacity: 0.5, pointerEvents: 'none' } : undefined}>
+          <Pagination
+            currentPage={pagination.currentPage}
+            totalPages={pagination.totalPages}
+            pageSize={pagination.pageSize}
+            onPageChange={pagination.onPageChange}
+            onPageSizeChange={pagination.onPageSizeChange}
+          />
         </div>
       )}
     </div>

@@ -12,17 +12,41 @@
 
 import { detectPageType, PAGE_TYPES } from 'explore/gateways/scrapers/pageDetection';
 import { sendInmail as snSendInmail } from '../controllers/salesNavigator/inmail.controller.js';
-import { sendMessage as liSendMessage } from '../controllers/linkedin/message.controller.js';
+import {
+  sendMessage as liSendMessage,
+  getMessageTarget as liGetMessageTarget,
+  sendOnMessagingPage as liSendOnMessagingPage,
+} from '../controllers/linkedin/message.controller.js';
+
+// Regular LinkedIn messages have no subject field — fold the subject into the
+// body as a "Subject: …" first line so the recipient still sees it.
+function composeBody({ subject, body }) {
+  const trimmedSubject = (subject || '').trim();
+  return trimmedSubject ? `Subject: ${trimmedSubject}\n\n${body}` : body;
+}
 
 export function sendInmail({ subject, body }) {
   if (detectPageType() === PAGE_TYPES.SALES_NAVIGATOR) {
     return snSendInmail({ subject, body });
   }
-  // Regular LinkedIn messages have no subject field — fold the subject into the
-  // body as a "Subject: …" first line so the recipient still sees it.
-  const trimmedSubject = (subject || '').trim();
-  const composedBody = trimmedSubject
-    ? `Subject: ${trimmedSubject}\n\n${body}`
-    : body;
-  return liSendMessage({ body: composedBody });
+  return liSendMessage({ body: composeBody({ subject, body }) });
+}
+
+/**
+ * Read where the current profile's Message trigger points, so the background
+ * worker can navigate there instead of relying on the rAF-mounted compose
+ * overlay (which never mounts in a hidden tab).
+ *
+ * Sales Navigator sends through its own InMail panel and has no link to follow,
+ * so it reports `href: null` and the caller keeps using the in-page flow.
+ */
+export function getMessageTarget() {
+  if (detectPageType() === PAGE_TYPES.SALES_NAVIGATOR) {
+    return { href: null };
+  }
+  return liGetMessageTarget();
+}
+
+export function sendOnMessagingPage({ subject, body }) {
+  return liSendOnMessagingPage({ body: composeBody({ subject, body }) });
 }

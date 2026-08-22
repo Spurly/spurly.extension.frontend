@@ -10,6 +10,7 @@ import { AuthProvider } from "shared/auth/hooks/useAuth.js";
 import { CreditsProvider } from "shared/features/credits/context/CreditsContext.jsx";
 import ProtectedRoute from "core/components/ProtectedRoute/ProtectedRoute.jsx";
 import "pages/home/styles/popup.css";
+import "pages/home/styles/embed-theme.css";
 import "sidepanel/sidepanel.css";
 
 const root = ReactDOM.createRoot(document.getElementById("root"));

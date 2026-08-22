@@ -15,6 +15,13 @@ export const WEB_APP_URL = process.env.REACT_APP_WEB_APP_URL || 'https://app.get
 // The hosted "Create your account" page the extension redirects sign-ups to.
 export const WEB_SIGNUP_URL = 'https://www.getspurly.com/signup';
 
+// Where the header's dashboard button lands. Hard-coded rather than derived
+// from WEB_APP_URL because the two hosts differ today: WEB_APP_URL points at
+// app.getspurly.com while the signup flow above uses www. If the dashboard
+// moves behind app.getspurly.com, change this to
+// `${WEB_APP_URL}/dashboard/people` and it follows the env override for free.
+export const WEB_DASHBOARD_PEOPLE_URL = 'https://www.getspurly.com/dashboard/people';
+
 // Credit costs — DEPRECATED as a source of truth.
 // The backend DB is authoritative; the extension fetches live costs via
 // fetchActionCosts() in shared/features/credits/gateways/credits-api.js.

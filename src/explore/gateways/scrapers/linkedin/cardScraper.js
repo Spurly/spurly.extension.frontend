@@ -21,6 +21,7 @@
  */
 
 import { CARD_SELECTORS, PROFILE_LINK, PAGINATION } from './selectors';
+import { normalizeProfileUrl } from '../profileUrl';
 
 /**
  * Finds all people-result cards on the current LinkedIn search page.
@@ -77,11 +78,12 @@ export function getProfileLink(card) {
 /**
  * Normalizes a LinkedIn profile URL to its canonical /in/<slug>/ form,
  * stripping query strings and tracking params.
+ *
+ * Shared with the Sales Navigator scraper: profileUrl is the Person identity
+ * key, so the two must never normalize the same profile differently.
  */
 function cleanProfileUrl(href) {
-  if (!href) return '';
-  const match = href.match(/https?:\/\/[^/]*linkedin\.com\/in\/[^/?#]+/i);
-  return match ? `${match[0]}/` : href.split('?')[0];
+  return normalizeProfileUrl(href);
 }
 
 /**

@@ -1,0 +1,428 @@
+/* ============================================================
+   Embed + Light Theme override
+   ------------------------------------------------------------
+   Loaded AFTER popup.css so equal-specificity rules win the cascade.
+   Two jobs:
+     1. Flip the dark "liquid glass" palette to a clean white theme that
+        complements LinkedIn (lemlist-style).
+     2. Make the app fill the injected iframe overlay and stack its wide
+        multi-pane layouts vertically for the narrow (~460px) panel, with
+        internal scrolling.
+   ============================================================ */
+
+/* ---------- 1. Palette: dark → light ---------- */
+:root {
+  --bg-0: #f4f2ee;
+  --bg-1: #ffffff;
+  --bg-2: #ffffff;
+
+  --ink-0: #1d2226; /* LinkedIn near-black */
+  --ink-1: rgba(0, 0, 0, 0.90);
+  --ink-2: rgba(0, 0, 0, 0.60);
+  --ink-3: rgba(0, 0, 0, 0.42);
+
+  --line: rgba(0, 0, 0, 0.09);
+  --line-strong: rgba(0, 0, 0, 0.16);
+
+  /* Keep the teal accent (brand) but it reads fine on white as-is. */
+  --accent: oklch(0.62 0.13 205);
+  --accent-soft: oklch(0.62 0.13 205 / 0.12);
+  --accent-glow: oklch(0.62 0.13 205 / 0.35);
+
+  --glass-bg: #ffffff;
+  --glass-bg-strong: #ffffff;
+  --glass-border: rgba(0, 0, 0, 0.09);
+  --glass-highlight: rgba(0, 0, 0, 0.03);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.12);
+
+  /* Light-panel values for the aliases declared in popup.css. Without these
+     the template cards and pagination footer inherit the dark mapping and
+     disappear against white. */
+  --surface-0: #ffffff;
+  --surface-1: #f8f9fa;
+  --surface-2: rgba(0, 0, 0, 0.09);
+  --surface-3: rgba(0, 0, 0, 0.16);
+  --border: rgba(0, 0, 0, 0.09);
+  --primary-color: var(--accent);
+}
+
+/* ---------- 2. Fill the iframe; kill the dark stage ---------- */
+html,
+body {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  background: #ffffff !important;
+  color: var(--ink-0) !important;
+}
+
+.popup {
+  background: #ffffff !important;
+}
+/* Remove the dark ambient blooms + noise texture. */
+.popup::before,
+.popup::after {
+  display: none !important;
+}
+
+/* ---------- Header ---------- */
+.hdr {
+  background: #ffffff !important;
+  border-bottom: 1px solid var(--line) !important;
+  backdrop-filter: none !important;
+}
+
+/* ---------- Tab bar ---------- */
+.tabs {
+  background: #f3f2ef !important; /* LinkedIn's light gray */
+  border: 1px solid var(--line) !important;
+  backdrop-filter: none !important;
+}
+.tab .badge {
+  background: rgba(0, 0, 0, 0.06) !important;
+  color: var(--ink-1) !important;
+}
+.tab[data-active="true"] .badge {
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+}
+.tab-pill {
+  background: #ffffff !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) !important;
+}
+
+/* ---------- Glass cards → plain white ---------- */
+.glass,
+.glass-strong {
+  background: #ffffff !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: var(--shadow-md) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.glass::before {
+  display: none !important;
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+  background: #ffffff !important;
+  border: 1px solid var(--line-strong) !important;
+  color: var(--ink-0) !important;
+}
+.btn:hover {
+  background: #f3f2ef !important;
+  border-color: var(--line-strong) !important;
+}
+.btn-ghost {
+  background: transparent !important;
+  border-color: transparent !important;
+}
+.btn-ghost:hover {
+  background: rgba(0, 0, 0, 0.05) !important;
+}
+/* btn-primary / btn-danger / btn-info keep their own colored gradients — those
+   read well on white already. */
+
+/* ---------- Inputs ---------- */
+.input,
+.textarea,
+.select {
+  background: #ffffff !important;
+  border: 1px solid var(--line-strong) !important;
+  color: var(--ink-0) !important;
+}
+.input:focus,
+.textarea:focus,
+.select:focus {
+  background: #ffffff !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px var(--accent-soft) !important;
+}
+
+/* ---------- Footer ---------- */
+.ftr {
+  background: #f9f9f8 !important;
+  border-top: 1px solid var(--line) !important;
+  color: var(--ink-2) !important;
+}
+
+/* ---------- Page banner ---------- */
+.page-banner {
+  background: #f3f2ef !important;
+  border: 1px solid var(--line) !important;
+  color: var(--ink-1) !important;
+}
+
+/* ---------- Big counter (dark gradient text → solid) ---------- */
+.big-counter .num {
+  background: none !important;
+  -webkit-background-clip: initial !important;
+  background-clip: initial !important;
+  color: var(--ink-0) !important;
+}
+
+/* ---------- Small fills that vanish on white ---------- */
+.tiny-stat,
+.import-error-chip {
+  background: #f3f2ef !important;
+  border: 1px solid var(--line) !important;
+}
+
+/* ---------- Data table ---------- */
+.data-table-table thead th {
+  background-color: #f9f9f8 !important;
+  color: var(--ink-3) !important;
+  border-bottom: 1px solid var(--line-strong) !important;
+}
+.data-table-table tbody tr:not(:last-child) td {
+  border-bottom: 1px solid var(--line) !important;
+}
+.data-table-table tbody tr:hover td {
+  background-color: rgba(0, 0, 0, 0.03) !important;
+}
+.data-table-table tbody tr[data-selected="true"] td {
+  background-color: var(--accent-soft) !important;
+}
+.data-table-table tbody td {
+  color: var(--ink-1) !important;
+}
+
+/* Scrollbars on light */
+.data-table-scroll::-webkit-scrollbar-thumb,
+.profile-list::-webkit-scrollbar-thumb,
+.rec-list::-webkit-scrollbar-thumb,
+.preview-body::-webkit-scrollbar-thumb,
+.tab-panel::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.18) !important;
+}
+
+/* ---------- Credit chip + user menu ---------- */
+.credit-balance {
+  background: var(--accent-soft) !important;
+  border: 1px solid var(--accent-soft) !important;
+  color: var(--accent) !important;
+}
+
+/* Overlay sits on LinkedIn's white chrome, so the transparent popup treatment
+   needs a solid fill and LinkedIn's own hover gray — matching .panel-close-btn
+   at the other end of the header. */
+.dashboard-link-btn {
+  border: 1px solid var(--line) !important;
+  background: #ffffff !important;
+  color: var(--ink-2) !important;
+  border-radius: 8px !important;
+}
+.dashboard-link-btn:hover {
+  background: #f3f2ef !important;
+  border-color: var(--line-strong) !important;
+  color: var(--ink-0) !important;
+}
+.user-profile-btn {
+  border: 1px solid var(--line) !important;
+  color: var(--ink-1) !important;
+}
+.user-profile-btn:hover {
+  background: #f3f2ef !important;
+  border-color: var(--line-strong) !important;
+  color: var(--ink-0) !important;
+}
+.logout-menu {
+  background: #ffffff !important;
+  border: 1px solid var(--line-strong) !important;
+  box-shadow: var(--shadow-lg) !important;
+}
+.logout-btn:hover {
+  background: #f3f2ef !important;
+}
+
+/* ---------- Recipients / composer / preview surfaces ---------- */
+.rec-row:hover {
+  background: rgba(0, 0, 0, 0.03) !important;
+}
+.rec-row[data-selected="true"] {
+  background: var(--accent-soft) !important;
+}
+.token-chip {
+  background: #f3f2ef !important;
+  border: 1px solid var(--line) !important;
+}
+.token-chip:hover {
+  background: #e9e8e4 !important;
+}
+.preview-card {
+  background: #f9f9f8 !important;
+  border: 1px solid var(--line) !important;
+}
+.checkbox {
+  border-color: var(--line-strong) !important;
+}
+
+/* ---------- Modal / toast ---------- */
+.modal {
+  background: #ffffff !important;
+  border: 1px solid var(--line-strong) !important;
+  box-shadow: var(--shadow-lg) !important;
+  color: var(--ink-0) !important;
+}
+.modal-overlay {
+  background: rgba(0, 0, 0, 0.35) !important;
+}
+.toast {
+  background: #ffffff !important;
+  border: 1px solid var(--line-strong) !important;
+  box-shadow: var(--shadow-lg) !important;
+  color: var(--ink-0) !important;
+}
+
+/* ---------- Pagination ---------- */
+.pagination-select,
+.pagination-btn {
+  background: #ffffff !important;
+  border: 1px solid var(--line-strong) !important;
+  color: var(--ink-1) !important;
+}
+.pagination-select:hover,
+.pagination-btn:hover:not(:disabled) {
+  background: #f3f2ef !important;
+}
+
+/* ---------- Panel close button (added to header) ---------- */
+.panel-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--ink-2);
+  transition: background 160ms ease, color 160ms ease;
+}
+.panel-close-btn:hover {
+  background: #f3f2ef;
+  color: var(--ink-0);
+}
+.panel-close-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ============================================================
+   3. Narrow overlay layout: stack the wide multi-pane tabs
+   ============================================================ */
+
+/* ---------- Capture-only single-view layout ---------- */
+/* The panel body is header + this view; make it a full-height flex column so
+   the table flexes and the Push button pins to the bottom. */
+.popup--capture-only .body {
+  min-height: 0;
+}
+.capture-only {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 16px;
+  gap: 14px;
+}
+.capture-only .page-banner {
+  flex: 0 0 auto;
+}
+.toggle-card {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-sm);
+}
+.capture-table {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+.capture-table .data-table {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.capture-footer {
+  flex: 0 0 auto;
+}
+.push-btn {
+  width: 100%;
+  padding: 13px 16px;
+  font-size: 14px;
+}
+
+.hidden-note {
+  flex: 0 0 auto;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink-3);
+  background: #fbf6e9;
+  border: 1px solid #f0e2bf;
+  border-radius: var(--r-sm);
+  padding: 8px 10px;
+}
+
+/* Let each tab panel scroll internally instead of clipping. */
+.tab-panel {
+  padding: 16px !important;
+  display: block !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+/* Capture tab: staged/people stacked under the controls. */
+.explore-grid {
+  display: flex !important;
+  flex-direction: column !important;
+  height: auto !important;
+  min-height: 0 !important;
+  gap: 14px !important;
+}
+.explore-grid > * {
+  width: 100% !important;
+}
+
+/* Connect / Message tabs: recipients → composer → preview, stacked. */
+.reach-grid {
+  display: flex !important;
+  flex-direction: column !important;
+  height: auto !important;
+  min-height: 0 !important;
+  gap: 14px !important;
+}
+.reach-grid > * {
+  width: 100% !important;
+}
+
+/* Give the scrolling sub-lists sensible caps so no single pane dominates. */
+.list-panel {
+  min-height: 300px !important;
+}
+.rec-list {
+  max-height: 300px !important;
+}
+.preview-body {
+  max-height: 280px !important;
+}
+.message-area,
+.textarea.message-area {
+  min-height: 120px !important;
+}
