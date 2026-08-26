@@ -1,6 +1,6 @@
 {
   "name": "linkedin-search-capture",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "description": "Chrome extension to capture, enrich and reach out to LinkedIn profiles",
   "scripts": {
     "build": "webpack && cp manifest.json dist/ && cp src/sidepanel/sidepanel.html dist/ && cp -r public dist/",

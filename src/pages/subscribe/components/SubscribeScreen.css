@@ -1,0 +1,84 @@
+/**
+ * Subscribe Screen styles.
+ * Self-contained (own `sp-sub__` namespace) so the paywall can't be broken
+ * by changes to the popup/login stylesheets, and vice versa.
+ */
+
+.sp-sub {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 20px;
+  box-sizing: border-box;
+  background: var(--sp-bg, #ffffff);
+}
+
+.sp-sub__card {
+  width: 100%;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+}
+
+.sp-sub__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--sp-text, #101828);
+}
+
+.sp-sub__body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--sp-text-muted, #667085);
+}
+
+.sp-sub__notice {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fef3f2;
+  color: #b42318;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.sp-sub__btn {
+  width: 100%;
+  padding: 11px 14px;
+  border: none;
+  border-radius: 10px;
+  background: var(--sp-primary, #4f46e5);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 120ms ease;
+}
+
+.sp-sub__btn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.sp-sub__btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sp-sub__btn--ghost {
+  background: transparent;
+  color: var(--sp-primary, #4f46e5);
+  border: 1px solid var(--sp-line, #e4e7ec);
+}
+
+.sp-sub__foot {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--sp-text-muted, #98a2b3);
+}

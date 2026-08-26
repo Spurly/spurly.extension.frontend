@@ -13,6 +13,30 @@ import { getDailyUsage } from "shared/features/usage/gateways/usage-api.js";
 import { API_BASE_URL } from "shared/constants/api.js";
 import { STORAGE_KEYS } from "shared/constants/storageKeys.js";
 import { splitStagedByDestination, chunkRows } from "shared/utils/stagedRouting.js";
+import { flagSubscriptionBlocked } from "shared/features/subscription/subscriptionBlock.js";
+
+/**
+ * fetch(), plus one thing: centralized detection of HTTP 402 (no active
+ * subscription).
+ *
+ * This worker deliberately calls the backend with raw fetch rather than the
+ * shared apiCall gateway, so it never saw apiCall's 402 handling. Without
+ * this wrapper a lapsed account's background jobs — a campaign still
+ * draining its queue, a capture fired from a LinkedIn page — would read the
+ * billing refusal as a generic failure and report it as though the work
+ * itself broke.
+ *
+ * Identical signature and return value to fetch(), so every call site keeps
+ * its existing !res.ok handling unchanged. All this adds is the flag the
+ * side panel watches in order to raise the paywall.
+ */
+async function apiFetch(input, init) {
+  const res = await fetch(input, init);
+  if (res.status === 402) {
+    await flagSubscriptionBlocked();
+  }
+  return res;
+}
 
 // POST staged rows to `path`, chunked. Returns { ok, saved, pushedUrls, error }.
 //
@@ -27,7 +51,7 @@ async function postStagedBatch(path, bodyKey, rows, token) {
   const pushedUrls = [];
 
   for (const chunk of chunkRows(rows)) {
-    const res = await fetch(`${API_BASE_URL}${path}`, {
+    const res = await apiFetch(`${API_BASE_URL}${path}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -480,7 +504,7 @@ function isAutomationBusy() {
 
 /** Pull the queued leads the backend wants enriched. */
 async function fetchEnrichQueue(token) {
-  const res = await fetch(`${API_BASE_URL}/imported-leads/enrich/queue`, {
+  const res = await apiFetch(`${API_BASE_URL}/imported-leads/enrich/queue`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   const data = await res.json().catch(() => ({}));
@@ -497,7 +521,7 @@ async function fetchEnrichQueue(token) {
  */
 async function patchEnrichResult(token, update) {
   try {
-    const res = await fetch(`${API_BASE_URL}/imported-leads/enrich`, {
+    const res = await apiFetch(`${API_BASE_URL}/imported-leads/enrich`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({ updates: [update] }),
@@ -661,7 +685,7 @@ async function runEnrichSession() {
     // Anything still queued (a Stop, or a lead we never reached) goes back to
     // pending so it isn't stranded in the queue forever.
     try {
-      await fetch(`${API_BASE_URL}/imported-leads/enrich/cancel`, {
+      await apiFetch(`${API_BASE_URL}/imported-leads/enrich/cancel`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       });
@@ -1151,7 +1175,7 @@ function fillTemplate(template, member = {}, senderName = "") {
 }
 
 async function fetchCampaignQueue(campaignId, token) {
-  const res = await fetch(`${API_BASE_URL}/campaigns/${campaignId}/queue`, {
+  const res = await apiFetch(`${API_BASE_URL}/campaigns/${campaignId}/queue`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   const data = await res.json().catch(() => ({}));
@@ -1165,7 +1189,7 @@ async function fetchCampaignQueue(campaignId, token) {
 // must never interrupt an in-flight send (the request already went out).
 async function patchCampaignMembers(campaignId, token, updates) {
   try {
-    await fetch(`${API_BASE_URL}/campaigns/${campaignId}/members`, {
+    await apiFetch(`${API_BASE_URL}/campaigns/${campaignId}/members`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({ updates }),
@@ -1345,7 +1369,7 @@ async function startPeopleCampaign({
 
     let campaignId;
     try {
-      const res = await fetch(`${API_BASE_URL}/campaigns`, {
+      const res = await apiFetch(`${API_BASE_URL}/campaigns`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -1379,7 +1403,7 @@ async function startPeopleCampaign({
     // Launch flips it to 'active' and enforces the weekly invite budget — a 429
     // here is a real answer for the user, not a failure to swallow.
     try {
-      const res = await fetch(`${API_BASE_URL}/campaigns/${campaignId}/launch`, {
+      const res = await apiFetch(`${API_BASE_URL}/campaigns/${campaignId}/launch`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -1417,7 +1441,7 @@ async function pollQueuedCampaigns() {
   try {
     const token = await getAuthToken();
     if (!token) return;
-    const res = await fetch(`${API_BASE_URL}/campaigns/queued`, {
+    const res = await apiFetch(`${API_BASE_URL}/campaigns/queued`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     const data = await res.json().catch(() => ({}));
@@ -1722,7 +1746,7 @@ async function syncConnections({ force = false } = {}) {
     // falls back to a bounded read of the most recent rows.
     let since = null;
     try {
-      const stateRes = await fetch(`${API_BASE_URL}/connections/sync-state`, {
+      const stateRes = await apiFetch(`${API_BASE_URL}/connections/sync-state`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const stateData = await stateRes.json().catch(() => ({}));
@@ -1774,7 +1798,7 @@ async function syncConnections({ force = false } = {}) {
       return { ran: true, degreesUpdated: 0, newConnections: 0, read: 0 };
     }
 
-    const res = await fetch(`${API_BASE_URL}/connections/sync`, {
+    const res = await apiFetch(`${API_BASE_URL}/connections/sync`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Spurly",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "description": "Capture LinkedIn profiles, enrich them with contact details, and send personalized connection requests and messages.",
   "permissions": ["activeTab", "storage", "tabs", "alarms"],
   "host_permissions": [
